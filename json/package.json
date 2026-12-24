@@ -1,0 +1,10 @@
+{
+    "name": "@tsonic/json",
+    "version": "0.0.0",
+    "license": "MIT",
+    "description": "Read and write JSON with Tsonic types.",
+    "private": true,
+    "type": "module",
+    "files": ["src", "tsonic.json"],
+    "scripts": { "test": "node test/run.mjs" }
+}
