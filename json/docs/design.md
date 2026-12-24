@@ -1,0 +1,86 @@
+# Typed JSON
+
+The package owns JSON syntax and conversion. The frontend owns type descriptions,
+typed code generation and ownership checks under LLD 13, 20, 22 and 23.
+Every target uses the same Tsonic source. The JavaScript target is the first
+available implementation. The package has no runtime dependency on a platform
+parser. Reading a number through a platform floating-point value would lose
+some 64-bit integers. Building a dictionary first would hide duplicate keys.
+
+## Package boundary
+
+| File | Responsibility |
+| --- | --- |
+| package.json | Installed package contents and test command |
+| tsonic.json | Package name, supported targets and private modules |
+| src/index.ts | The public functions below |
+| src/reader.ts | Syntax, document tokens, lookup, positions and input paths |
+| src/generate.ts | Typed readers, union selection and typed writers |
+| src/writer.ts | Output fragments, indentation and output paths |
+| src/path.ts | String quoting and field names in paths |
+| test/run.mjs | Build and run independent clients in test/cases and check diagnostics in test/refused |
+| README.md | Client example and supported values |
+
+`parse<T>(source: string): T` reads one complete value and returns an owned
+result. `stringify<T>(value: T): string` borrows its input and returns compact
+JSON. `stringify<T>(value: T, indent: uint32): string` uses that many spaces
+per level, a newline before each item and closing delimiter of a nonempty
+container, and a space after each colon. Zero means compact output.
+
+## Typed functions
+
+At compile time, inspect one level of `ast<T>()` for each closed type. Use
+`code` with a typed arrow and the ordered child type references. Child calls
+use the same generic functions. A recursive class containing a list of itself
+therefore reuses its closed instance. Quote field names in generated literals.
+The input document never contributes program text.
+
+## Reading and writing
+
+Validate the complete input before constructing values. An iterative scanner
+records a value’s kind, text or number spelling, input position, parent, name
+or index, size and the first token after its subtree. Parent links track open
+containers. Each object indexes its decoded names once. Token zero stands for
+an omitted nullable field. The root is token one. Skip a validated subtree by
+its end index. Typed readers borrow the document.
+
+Reject malformed numbers, invalid escapes, unpaired surrogates, duplicate
+decoded names and trailing input even in documents with ignored fields.
+The writer collects fragments, tracks its current path, builds its indentation
+unit on demand and joins once. Render paths only on error.
+
+| Type | Representation and rule |
+| --- | --- |
+| null, boolean, string | JSON literals and strings. Combine surrogate pairs. Escape controls, quotation marks and backslashes on output. |
+| Integer | Require an integer token in the requested range. Parse the original spelling in the requested type. |
+| Floating point | Accept decimal and exponent forms. Reject overflow and nonfinite output. |
+| List or fixed array | Use an array in index order. Check a fixed length before construction. |
+| Map with string keys | Use an object in iteration order. |
+| Other supported maps | Use an array of key and value pairs in iteration order. Require unique typed keys. |
+| Record or class | Use an object. Ignore unknown names. Omitted nullable fields become null. Require the other fields. Write records in layout order and classes in field declaration order. |
+
+Read classes through a public constructor covering their fields. Pass values
+in constructor order, moving owned inputs and spreading rest inputs. Reject
+hidden fields, incomplete construction and a finish obligation on read.
+Preserve ordinary cleanup on every exit.
+
+## Unions
+
+Recognize null through the absent flag. For multiple alternatives, validate
+kinds, required names, nested values, lengths and scalar ranges without
+constructing class instances. A match that recognizes every name in the
+object outranks one ignoring any name. Select the unique highest match.
+Zero matches and ties fail. For an object with a and b, a member declaring
+both wins over one declaring only a. Two members declaring a and b separately
+tie. Construct the selected value once and propagate any constructor failure.
+Write the actual member using the language’s type tests. Distinct types with
+the same representation may give ambiguous input.
+
+## Failures
+
+Throw an Error with a path starting at `$`. Use field names, zero-based
+indices and quoted brackets for other names. Syntax failures include a
+zero-based UTF-16 position. Report a missing field at its own path and a
+constructor failure at its object. Report the first unwritable value at its
+path. Reject unsupported types during generation. Never include the full
+input in an error.
