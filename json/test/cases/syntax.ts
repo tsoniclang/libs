@@ -10,7 +10,23 @@ function malformed(s: string, path: string): void {
     throw new Error("accepted malformed input");
 }
 
+function badEscape(source: string, detail: string): void {
+    try { parse<string>(source); }
+    catch (e) {
+        if (e.message !== "$ at UTF-16 offset " + detail) throw move(e);
+        return;
+    }
+    throw new Error("accepted invalid escape");
+}
+
 export function main(): void {
+    badEscape('"\\u12', "5 — unexpected end");
+    badEscape('"\\uABcz"', "7 — expected hexadecimal digit");
+    badEscape('"\\uD800\\u0041"', "13 — unpaired high surrogate");
+    badEscape('"\\uD800\\uE000"', "13 — unpaired high surrogate");
+    badEscape('"\\uDC00"', "7 — unpaired low surrogate");
+    if (parse<string>('"\\u00aF\\u00Af"') !== "¯¯") throw new Error("hexadecimal letter case");
+    if (stringify<string>("\u000b\u001e") !== '"\\u000b\\u001e"') throw new Error("control text");
     malformed('{"items":[{}]}', "$.items[0].id");
     malformed('{"items":[{"id":1.5}]}', "$.items[0].id");
     malformed('{"items":null}', "$.items");

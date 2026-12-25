@@ -155,16 +155,20 @@ function union(t: UnionType, mode: string, refs: mut<TypeReference[]>): string {
     for (const item of t.members) {
         const a = child(refs, item);
         const slot = refs.count;
-        if (mode === "write") body += `if(is<${a}>(x)){emit<${a}>(w,x);return;}`;
-        else {
+        const last = slot === t.members.count;
+        if (mode === "write") {
+            if (last) body += `emit<${a}>(w,x);`;
+            else body += `if(is<${a}>(x)){emit<${a}>(w,x);return;}`;
+        } else {
             body += `const r${slot}=rank<${a}>(d,i);if(r${slot}>best){best=r${slot};winner=${slot};tie=false;}else if(r${slot}===best)tie=true;`;
-            calls.add(`if(winner===${slot})return decode<${a}>(d,i);`);
+            if (!last) calls.add(`if(winner===${slot})`);
+            calls.add(`return decode<${a}>(d,i);`);
         }
     }
-    if (mode === "write") return body + 'throw w.error("no union member");';
+    if (mode === "write") return body;
     if (mode === "match") return body + "return tie?0:best;";
     return body + 'if(best===0)throw d.error(i,"no union member");if(tie)throw d.error(i,"ambiguous union");'
-        + calls.join("") + 'throw d.error(i,"no union member");';
+        + calls.join("");
 }
 
 function generate(t: TypeAst, mode: string): Program {
