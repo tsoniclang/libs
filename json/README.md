@@ -76,5 +76,3 @@ Put `libs`, `tsonic` and `tsonic-js` beside one another. Use the build host of t
 Each case in `test/cases` builds and runs as a separate client, including the example above. The full run checks the [documented signatures](docs/design.md#package-boundary) and resolved client calls to all three declarations. Each case in `test/refused` must report its expected diagnostic. To run individual clients without checking the full set, use `npm test -- paths objects`. If the repositories are elsewhere, set `TSONIC_ROOT` to the compiler checkout and `TSONIC_USES` to `test/support/uses.mjs` of the JavaScript target.
 
 For Mojo, set `TSONIC_DRIVER` to the absolute path of `test/support/client.mjs` in a built `tsonic-mojo` checkout, and `TSONIC_MOJO` to the Mojo executable. Run `npm test` again. This runs each client in an optimized build and with the address checker.
-
-Very large indentation requests can exhaust the host's resources.
