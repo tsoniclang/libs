@@ -33,6 +33,10 @@ JSON. `stringify<T>(value: T, indent: uint32): string` uses that many spaces
 per level, a newline before each item and closing delimiter of a nonempty
 container, and a space after each colon. Zero means compact output.
 
+In a quoted control escape each hexadecimal digit comes from a number
+between 0 and 15. Its code point must be ASCII. Failure of that conversion
+is an internal error. Omitting a digit would produce invalid JSON.
+
 ## Structure
 
 The package provides one importable module. The typed functions call a
