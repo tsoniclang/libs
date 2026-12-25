@@ -48,7 +48,7 @@ and their companions.
 | Test folder | Files |
 | --- | --- |
 | `test/cases` | `test/cases/basic.ts`, `test/cases/classes.ts`, `test/cases/collections.ts`, `test/cases/construct.ts`, `test/cases/errors.ts`, `test/cases/nested-unions.ts`, `test/cases/numbers.ts`, `test/cases/objects.ts`, `test/cases/optional.ts`, `test/cases/paths.ts`, `test/cases/syntax.ts`, `test/cases/unions.ts` |
-| `test/refused` | `test/refused/finish.ts`, `test/refused/finish.txt`, `test/refused/hidden.ts`, `test/refused/hidden.txt`, `test/refused/incomplete.ts`, `test/refused/incomplete.txt`, `test/refused/internal.ts`, `test/refused/internal.txt`, `test/refused/set.ts`, `test/refused/set.txt` |
+| `test/refused` | `test/refused/finish.ts`, `test/refused/finish.txt`, `test/refused/hidden.ts`, `test/refused/hidden.txt`, `test/refused/incomplete.ts`, `test/refused/incomplete.txt`, `test/refused/internal.ts`, `test/refused/internal.txt`, `test/refused/private.ts`, `test/refused/private.txt`, `test/refused/set.ts`, `test/refused/set.txt` |
 
 A file has at most 600 lines, preferably 500. A folder has at most 20
 units, preferably 15. Count a file and companions such as `x.ts`,
@@ -67,6 +67,28 @@ use the same generic functions. A recursive class containing a list of itself
 therefore reuses its closed instance. Quote field names in generated literals.
 The input document never contributes program text.
 
+### Generator cases
+
+The compiler evaluates `src/generate.ts`. The installed clients exercise
+the selected code. The table names the type forms used to select each path.
+Case names refer to `test/cases` unless marked as refusals.
+
+| Decision | Type forms and expected results | Clients |
+| --- | --- | --- |
+| Scalar conversion | null, boolean and string tokens, signed and unsigned integers of all four widths, two floating types. Check bounds, exact text and invalid tokens. | numbers.ts, syntax.ts, unions.ts |
+| Sequence | Variable lists, empty and nonempty fixed arrays. Check fixed length, nested elements and selection within a union. | collections.ts, errors.ts, nested-unions.ts, unions.ts |
+| Dictionary | String keys select objects. Other keys select pairs. Test both forms inside unions, duplicate keys, wrong lengths, empty and indented output. | collections.ts, objects.ts, nested-unions.ts, unions.ts |
+| Member lookup | Required members, missing nullable fields, a null-only field, explicit null and nested nullable selections. | basic.ts, optional.ts, objects.ts, classes.ts |
+| Object generation | Empty and populated classes and records, recursive and owned fields, constructor order, rest and nullable inputs, constructor failure, cleanup and exact field order. | classes.ts, construct.ts, objects.ts, paths.ts |
+| Class refusal | Hidden fields, finish obligation, nonpublic constructor and constructor missing a public field. | refused/hidden.ts, refused/finish.ts, refused/private.ts, refused/incomplete.ts |
+| Union dispatch | Single nullable member, several alternatives, exact and partial matches, ambiguous and missing alternatives. No construction of unselected members. Check each writer arm. | unions.ts, nested-unions.ts, optional.ts, objects.ts, construct.ts |
+| Type descriptions | Set has no description and the compiler rejects it before generation. | refused/set.ts |
+
+LLD 22 enumerates every basic name and reserves `LaterType` without a
+constructible value. The two errors for an unknown scalar or description
+guard these invariants. The generator emits arrows for reading, writing
+and ranking only.
+
 ## Reading and writing
 
 Validate the complete input before constructing values. An iterative scanner
@@ -78,6 +100,7 @@ its end index. Typed readers borrow the document.
 
 Reject malformed numbers, invalid escapes, unpaired surrogates, duplicate
 decoded names and trailing input even in documents with ignored fields.
+The quoting pass stops when the scalar and its next position are absent.
 The writer collects fragments, tracks its current path, builds its indentation
 unit on demand and joins once. Render paths only on error. Read path
 segments in reverse index order without popping them. Decode a high
