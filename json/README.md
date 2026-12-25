@@ -1,9 +1,35 @@
 # @tsonic/json
 
-Read and write JSON with Tsonic types. For JavaScript install
-`@tsonic/json` with npm. For Mojo add the channel containing the conda
-package to `pixi.toml`, declare `json` under `[dependencies]` and run
-`pixi install`. Both targets use the import name `@tsonic/json`.
+Read and write JSON with Tsonic types. Both targets import `@tsonic/json`.
+For JavaScript install the package with `npm install @tsonic/json`.
+
+## Use the package with Mojo
+
+Create `pixi.toml` in an empty directory. Replace `file:///path/to/channel`
+with the absolute URL of a channel containing the packages. This example
+uses Linux x64 with glibc 2.38 or later.
+
+```toml
+[workspace]
+name = "app"
+channels = ["file:///path/to/channel", "https://conda.modular.com/max", "conda-forge"]
+platforms = [{ subdir = "linux-64", glibc = "2.38" }]
+
+[dependencies]
+tsonic-mojo = "*"
+mojo = "==1.3.0"
+json = "*"
+
+[tasks]
+build = "tsonic-mojo build && mojo build -I out/mojo --fp-mode contract=off -D TSONIC_BUILD out/mojo/start.mojo -o app"
+```
+
+```sh
+pixi install
+pixi run tsonic-mojo new
+```
+
+Replace `src/main.ts` with this program.
 
 ```ts
 import { parse, stringify } from "@tsonic/json";
@@ -17,6 +43,14 @@ export function main(): void {
     if (compact !== '{"id":9007199254740993,"note":null}') throw new Error(compact);
     if (indented !== '{\n  "id": 9007199254740993,\n  "note": null\n}') throw new Error(indented);
 }
+```
+
+Build the program and run it.
+
+```sh
+pixi run tsonic-mojo check
+pixi run build
+./app
 ```
 
 The result keeps the integer exact and writes the absent note as null. The second argument of stringify is the number of spaces per level. Zero selects compact output. Both forms borrow their input.
