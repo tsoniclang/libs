@@ -4,6 +4,8 @@ type A = { a: int32 };
 type Both = { a: int32, b: int32 };
 type Small = { p: A };
 type Large = { p: Both };
+type Choice = { p: int32 | string };
+type Numbers = { p: int32 | uint32 };
 
 class Rejected {
     readonly p: A;
@@ -14,6 +16,14 @@ class Rejected {
 }
 
 export function main(): void {
+    const picked = parse<Choice | boolean>('{"p":"label"}');
+    if (!is<Choice>(picked)) throw new Error("nested choice");
+    const selected = picked.p;
+    if (!is<string>(selected) || selected !== "label") throw new Error("nested text");
+    try { parse<Numbers | boolean>('{"p":1}'); throw new Error("accepted a nested tie"); }
+    catch (error) {
+        if (!error.message.contains("no union member")) throw move(error);
+    }
     const nested = '{"p":{"a":1,"b":2}}';
     const object = parse<Small | Large>(nested);
     if (!is<Large>(object) || object.p.b !== 2) throw new Error("record");
