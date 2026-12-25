@@ -106,3 +106,18 @@ must both be called. Missing calls fail the run. The tests in `test/refused`
 exercise diagnostics and never count towards this check. Set `TSONIC_USES`
 to the path of the JavaScript target’s `test/support/uses.mjs` and
 `TSONIC_ROOT` to the compiler root when the checkouts are not siblings.
+
+The check in `test/run.mjs` compares the public modules from `tsonic.json`
+and the declarations of `src/index.ts` with the package boundary above.
+The only public module is `index.ts`. Every exported function starts at the
+beginning of a line. The example in `README.md` is the client in
+`test/cases/basic.ts`. Its two writes compare the complete strings.
+The full run checks the example, the signatures and the resolved calls
+together. For sibling checkouts the reader and compiler are beside `libs`,
+one level above the package's parent.
+
+| Client | Required observation |
+| --- | --- |
+| `test/cases/paths.ts` | Empty and quoted names, nested indices, the first nonfinite value, UTF-16 offsets after a supplementary character, and a failed constructor at its own path |
+| `test/cases/objects.ts` | Empty class and map output, indentation of a map with key and value pairs, a borrowed input after both writer calls, and selection by a nullable nested field |
+| `test/refused/set.ts`, `test/refused/set.txt` | A set has no type description, so the compiler reports AST02 |
