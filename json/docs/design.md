@@ -121,7 +121,7 @@ Throw an Error with a path starting at `$`. Use field names, zero-based
 indices and quoted brackets for other names. Syntax failures include a
 zero-based UTF-16 position. Report a missing field at its own path and a
 constructor failure at its object. Report the first unwritable value at its
-path. Reject unsupported types during generation. Never include the full
+path. Reject unsupported types during generation. For a class rejected by a generator guard, require CONST04 at the client call with the reason thrown by the guard and the guard line in the related locations. Never include the full
 input in an error.
 
 ## Public calls
