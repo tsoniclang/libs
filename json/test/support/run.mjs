@@ -37,9 +37,14 @@ try {
                         const generator = readFileSync(join(root, "src/generate.ts"), "utf8").split("\n");
                         const line = generator.findIndex(s => s.includes('throw new Error("' + text + '")')) + 1;
                         assert.ok(line > 0, text);
-                        assert.match(diagnostic, /CONST04 found Throw/);
-                        assert.ok(diagnostic.includes("src/generate.ts:" + line + ":"), diagnostic);
-                        assert.ok(diagnostic.includes("related src/main.ts:"), diagnostic);
+                        const lines = readFileSync(join(source, name), "utf8").split("\n");
+                        const caller = lines.findIndex(row => row.includes("parse<"));
+                        assert.ok(caller >= 0, name);
+                        const at = "src/main.ts:" + (caller + 1) + ":" + (lines[caller].indexOf("parse<") + 1);
+                        const [first, ...related] = diagnostic.trim().split("\n");
+                        assert.ok(first.startsWith(at + " CONST04 found Throw ") && first.endsWith(text), diagnostic);
+                        assert.ok(related.some(row => row.trimStart().startsWith("related ") &&
+                            row.includes("src/generate.ts:" + line + ":")), diagnostic);
                     } else assert.ok(diagnostic.includes(text), diagnostic);
                 } else {
                     assert.equal(b.status, 0, b.stderr+b.stdout);
