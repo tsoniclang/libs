@@ -1,5 +1,6 @@
 import { mkdtempSync, mkdirSync, readdirSync, writeFileSync, readFileSync, copyFileSync, rmSync, symlinkSync } from "node:fs";
 import { join, resolve } from "node:path";
+import { pathToFileURL } from "node:url";
 import { tmpdir } from "node:os";
 import { spawnSync } from "node:child_process";
 import assert from "node:assert/strict";
@@ -7,6 +8,7 @@ const root = resolve(import.meta.dirname, "..");
 const cli = process.env.TSONIC_JS;
 const filters = process.argv.slice(2);
 const dir = mkdtempSync(join(tmpdir(), "json-probes-"));
+const clients = [];
 let count = 0;
 let failed = 0;
 try {
@@ -41,6 +43,7 @@ try {
                     assert.equal(b.status, 0, b.stderr+b.stdout);
                     const result = spawnSync(process.execPath, ["out/js/start.mjs"], opts);
                     assert.equal(result.status, 0, result.stderr+result.stdout);
+                    clients.push(readFileSync(join(source, name), "utf8"));
                 }
                 console.log("PASS", name);
             } catch(e) {
@@ -52,3 +55,14 @@ try {
 } finally { rmSync(dir,{force:true, recursive:true}); }
 console.log(count-failed, "of", count, "cases passed");
 if (failed || !count) process.exitCode = 1;
+
+if (!filters.length) {
+    const reader = process.env.TSONIC_USES ?? resolve(root, "../../tsonic-js/test/support/uses.mjs");
+    const { collectUses } = await import(pathToFileURL(reader));
+    const used = new Set(collectUses(root, clients).filter(row => row.module === "index.ts").map(row => row.start));
+    const source = readFileSync(join(root, "src/index.ts"), "utf8");
+    for (const item of source.matchAll(/^export .+/gm)) {
+        assert(item[0].startsWith("export function "), "Unexpected public declaration " + item[0]);
+        assert(used.has(item.index), "Missing client call for " + item[0].split("{")[0]);
+    }
+}
