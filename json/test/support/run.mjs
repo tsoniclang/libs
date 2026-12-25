@@ -10,60 +10,86 @@ checkStructure(root);
 const cli = process.env.TSONIC_JS;
 const filters = process.argv.slice(2);
 const dir = mkdtempSync(join(tmpdir(), "json-probes-"));
-const clients = [];
-let count = 0;
-let failed = 0;
-try {
+const driver = process.env.TSONIC_DRIVER;
+const runClient = driver ? (await import(pathToFileURL(resolve(driver)))).runClient : runJavaScript;
+const builds = driver ? [["mojo", []], ["address", ["-O1", "--sanitize", "address"]]] : [["js", []]];
+
+function runJavaScript(cwd) {
+    mkdirSync(join(cwd, "node_modules/@tsonic"), { recursive: true });
+    symlinkSync(root, join(cwd, "node_modules/@tsonic/json"), "dir");
+    writeFileSync(join(cwd, "tsonic.json"), JSON.stringify({ main: "src/main.ts", targets: ["js"] }));
+    writeFileSync(join(cwd, "package.json"), JSON.stringify({ private: true, type: "module", dependencies: { "@tsonic/json": "*" } }));
+    const opts = { cwd, encoding: "utf8", timeout: 60000 };
+    const build = cli ? spawnSync(process.execPath, [cli, "build"], opts) : spawnSync("tsonic-js", ["build"], opts);
+    if (build.error) throw build.error;
+    if (build.status !== 0) return { ok: false, buildCode: build.status, errors: build.stderr, output: build.stdout };
+    const result = spawnSync(process.execPath, ["out/js/start.mjs"], opts);
+    if (result.error) throw result.error;
+    return { ok: true, code: result.status, output: result.stdout, errors: result.stderr };
+}
+
+function checkDiagnostic(source, name, diagnostic) {
+    const text = readFileSync(join(source, name.slice(0,-3)+".txt"), "utf8").trim();
+    if (text.startsWith("JSON ")) {
+        const generator = readFileSync(join(root, "src/generate.ts"), "utf8").split("\n");
+        const line = generator.findIndex(s => s.includes('throw new Error("' + text + '")')) + 1;
+        assert.ok(line > 0, text);
+        const lines = readFileSync(join(source, name), "utf8").split("\n");
+        const caller = lines.findIndex(row => row.includes("parse<"));
+        assert.ok(caller >= 0, name);
+        const at = "src/main.ts:" + (caller + 1) + ":" + (lines[caller].indexOf("parse<") + 1);
+        const [first, ...related] = diagnostic.trim().split("\n");
+        assert.ok(first.startsWith(at + " CONST04 found Throw ") && first.endsWith(text), diagnostic);
+        assert.ok(related.some(row => row.trimStart().startsWith("related ") &&
+            row.includes("src/generate.ts:" + line + ":")), diagnostic);
+    } else assert.ok(diagnostic.includes(text), diagnostic);
+}
+
+async function check(folder, options) {
+    const clients = [];
+    let count = 0;
+    let failed = 0;
     for (const group of ["cases", "refused"]) {
         const source = join(root, "test", group);
         for (const name of readdirSync(source).filter(name => name.endsWith(".ts")).sort()) {
             if (filters.length && !filters.some(f => name.startsWith(f))) continue;
             count++;
-            const cwd = join(dir, name);
-            mkdirSync(join(cwd, "node_modules/@tsonic"), { recursive: true });
-            symlinkSync(root, join(cwd, "node_modules/@tsonic/json"), "dir");
-            mkdirSync(join(cwd, "src"));
+            const cwd = join(dir, folder, name);
+            mkdirSync(join(cwd, "src"), { recursive: true });
             copyFileSync(join(source, name), join(cwd, "src/main.ts"));
-            writeFileSync(join(cwd, "tsonic.json"), JSON.stringify({ main: "src/main.ts", targets: ["js"] }));
-            writeFileSync(join(cwd, "package.json"), JSON.stringify({private:true, type:"module", dependencies:{"@tsonic/json":"*"}}));
-            const opts = {cwd, encoding:"utf8", timeout:60000};
-            const b = cli ? spawnSync(process.execPath, [cli, "build"], opts) : spawnSync("tsonic-js", ["build"], opts);
             try {
+                const result = await runClient(cwd, root, options);
+                const text = result.errors + result.output;
                 if (group === "refused") {
-                    assert.equal(b.status, 1);
-                    const text = readFileSync(join(source, name.slice(0,-3)+".txt"), "utf8").trim();
-                    const diagnostic = b.stderr + b.stdout;
-                    if (text.startsWith("JSON ")) {
-                        const generator = readFileSync(join(root, "src/generate.ts"), "utf8").split("\n");
-                        const line = generator.findIndex(s => s.includes('throw new Error("' + text + '")')) + 1;
-                        assert.ok(line > 0, text);
-                        const lines = readFileSync(join(source, name), "utf8").split("\n");
-                        const caller = lines.findIndex(row => row.includes("parse<"));
-                        assert.ok(caller >= 0, name);
-                        const at = "src/main.ts:" + (caller + 1) + ":" + (lines[caller].indexOf("parse<") + 1);
-                        const [first, ...related] = diagnostic.trim().split("\n");
-                        assert.ok(first.startsWith(at + " CONST04 found Throw ") && first.endsWith(text), diagnostic);
-                        assert.ok(related.some(row => row.trimStart().startsWith("related ") &&
-                            row.includes("src/generate.ts:" + line + ":")), diagnostic);
-                    } else assert.ok(diagnostic.includes(text), diagnostic);
+                    assert.equal(result.ok, false, text);
+                    assert.equal(result.buildCode, 1, text);
+                    checkDiagnostic(source, name, text);
                 } else {
-                    assert.equal(b.status, 0, b.stderr+b.stdout);
-                    const result = spawnSync(process.execPath, ["out/js/start.mjs"], opts);
-                    assert.equal(result.status, 0, result.stderr+result.stdout);
+                    assert.equal(result.ok, true, text);
+                    assert.equal(result.code, 0, text);
+                    assert.equal(result.output, "");
+                    assert.equal(result.errors, "");
                     clients.push(readFileSync(join(source, name), "utf8"));
                 }
-                console.log("PASS", name);
-            } catch(e) {
-                console.error("FAIL", name, e.message);
+                console.log("PASS", folder, name);
+            } catch (error) {
+                console.error("FAIL", folder, name, error.message);
                 failed++;
             }
         }
     }
-} finally { rmSync(dir,{force:true, recursive:true}); }
-console.log(count-failed, "of", count, "cases passed");
-if (failed || !count) process.exitCode = 1;
+    console.log(folder, count - failed, "of", count, "cases passed");
+    if (failed || !count) process.exitCode = 1;
+    else if (!filters.length) await checkPublicCalls(clients);
+}
 
-if (!filters.length) {
+try {
+    for (const [folder, options] of builds) await check(folder, options);
+} finally {
+    rmSync(dir, { force: true, recursive: true });
+}
+
+async function checkPublicCalls(clients) {
     process.env.TSONIC_ROOT ??= resolve(root, "../../tsonic");
     const reader = process.env.TSONIC_USES ?? resolve(root, "../../tsonic-js/test/support/uses.mjs");
     const { collectUses } = await import(pathToFileURL(reader));

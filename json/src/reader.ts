@@ -1,4 +1,4 @@
-import { field } from "./path";
+import { depthMessage, field, maxDepth } from "./path";
 
 class Token {
     readonly kind: string;
@@ -74,6 +74,8 @@ function digit(c: uint32): boolean { return c >= 48 && c <= 57; }
 class Scanner {
     source: string;
     at: Position;
+    offset: uint32;
+    depth: uint32;
     doc: Document;
     parent: uint32;
     key: string;
@@ -82,6 +84,8 @@ class Scanner {
     constructor(s: string) {
         this.source = s;
         this.at = s.start;
+        this.offset = 0;
+        this.depth = 0;
         this.doc = new Document();
         this.parent = 0;
         this.key = "";
@@ -92,7 +96,7 @@ class Scanner {
         let path = this.doc.path(this.parent);
         if (this.hasKey) path += field(this.key);
         else if (this.parent !== 0 && this.doc.tokens[this.parent].kind === "array") path += `[${this.doc.tokens[this.parent].size}]`;
-        return new Error(`${path} at UTF-16 offset ${this.source.offset16(this.at)} — ${why}`);
+        return new Error(`${path} at UTF-16 offset ${this.offset} — ${why}`);
     }
 
     peek(): uint32 { return this.at.code ?? 1114112; }
@@ -101,6 +105,7 @@ class Scanner {
         const next = this.at.next();
         if (next === null) throw this.error("unexpected end");
         this.at = next;
+        this.offset += c >= 65536 ? 2 : 1;
         return c;
     }
     expect(this: mut<Scanner>, c: uint32): void {
@@ -187,12 +192,14 @@ class Scanner {
     // Parent links of open containers are the parser stack. No recursive descent.
     value(this: mut<Scanner>): void {
         this.space();
-        const pos = this.source.offset16(this.at);
+        const pos = this.offset;
         const c = this.peek();
         let kind = "number";
         let value = "";
         const table = this.doc.names.count;
         if (c === 123 || c === 91) {
+            if (this.depth === maxDepth) throw this.error(depthMessage);
+            this.depth += 1;
             this.take();
             if (c === 123) {
                 kind = "object";
@@ -230,6 +237,7 @@ class Scanner {
             const close: uint32 = obj ? 125 : 93;
             if (this.peek() === close) {
                 this.take();
+                this.depth -= 1;
                 this.doc.tokens[p].after = this.doc.tokens.count;
                 this.parent = this.doc.tokens[p].parent;
                 continue;

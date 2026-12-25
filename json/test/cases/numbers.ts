@@ -75,6 +75,14 @@ export function main(): void {
     let rejected18 = false;
     try { parse<float64>("1e999"); } catch (e) { rejected18 = e.message.find("expected float64") !== null; }
     if (!rejected18) throw new Error("float64 overflow");
+    for (const spelling of ["1e+308", "5e-324", "1.2345678901234567"]) {
+        const value = parse<float64>(spelling);
+        const written = stringify<float64>(value);
+        if (written !== spelling || parse<float64>(written) !== value) throw new Error("float64 " + spelling);
+    }
+    let overflow = false;
+    try { parse<float64>("1e309"); } catch (e) { overflow = e.message.find("expected float64") !== null; }
+    if (!overflow) throw new Error("float64 1e309");
     if (stringify<null>(parse<null>("null")) !== "null") throw new Error("null");
     if (stringify<boolean>(parse<boolean>("true")) !== "true") throw new Error("true");
 }

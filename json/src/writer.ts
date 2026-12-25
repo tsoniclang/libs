@@ -1,4 +1,4 @@
-import { field, quote } from "./path";
+import { depthMessage, field, maxDepth, quote } from "./path";
 
 export class Writer {
     parts: string[];
@@ -20,6 +20,11 @@ export class Writer {
             else names.add(`[${p}]`);
         }
         return new Error(names.join("") + " — " + message);
+    }
+
+    begin(this: mut<Writer>, opening: string): void {
+        if (this.path.count === maxDepth) throw this.error(depthMessage);
+        this.put(opening);
     }
 
     put(this: mut<Writer>, s: string): void { this.parts.add(s); }

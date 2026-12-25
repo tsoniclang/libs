@@ -55,7 +55,7 @@ function matchChild(type: string, position: string): string {
 
 function sequence(t: ListType | ArrayType, mode: string, refs: mut<TypeReference[]>): string {
     const element = child(refs, t.element);
-    if (mode === "write") return 'w.put("[");let k:uint32=0;for(const v of x){w.element(k);emit<'
+    if (mode === "write") return 'w.begin("[");let k:uint32=0;for(const v of x){w.element(k);emit<'
         + element + '>(w,v);w.done();k+=1;}w.end("]",k===0);';
     let body = kind("array", mode);
     if (is<ArrayType>(t)) {
@@ -78,8 +78,8 @@ function dictionary(t: MapType, mode: string, refs: mut<TypeReference[]>): strin
     const k = child(refs, t.key);
     const v = child(refs, t.value);
     if (mode === "write") {
-        if (keyed) return `w.put("{");let first=true;for(const e of x){w.key(e.key,first);emit<${v}>(w,e.value);w.done();first=false;}w.end("}",first);`;
-        return `w.put("[");let n:uint32=0;for(const e of x){w.element(n);w.put("[");w.element(0);emit<${k}>(w,e.key);w.done();w.element(1);emit<${v}>(w,e.value);w.done();w.end("]",false);w.done();n+=1;}w.end("]",n===0);`;
+        if (keyed) return `w.begin("{");let first=true;for(const e of x){w.key(e.key,first);emit<${v}>(w,e.value);w.done();first=false;}w.end("}",first);`;
+        return `w.begin("[");let n:uint32=0;for(const e of x){w.element(n);w.begin("[");w.element(0);emit<${k}>(w,e.key);w.done();w.element(1);emit<${v}>(w,e.value);w.done();w.end("]",false);w.done();n+=1;}w.end("]",n===0);`;
     }
     let body = kind(keyed ? "object" : "array", mode);
     if (mode === "read") body += `let m=new Map<${k},${v}>();`;
@@ -103,7 +103,7 @@ function dictionary(t: MapType, mode: string, refs: mut<TypeReference[]>): strin
 
 function object(t: RecordType | ClassType, mode: string, refs: mut<TypeReference[]>): string {
     if (is<ClassType>(t) && t.hidden) throw new Error("JSON cannot expose hidden fields");
-    let body = mode === "write" ? 'w.put("{");' : kind("object", mode);
+    let body = mode === "write" ? 'w.begin("{");' : kind("object", mode);
     if (mode === "match") body += 'let matched=2;let known:uint32=0;';
     let args: string[] = [];
     if (is<ClassType>(t) && mode === "read") {

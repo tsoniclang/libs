@@ -48,11 +48,24 @@ export function main(): void {
     const scalar = parse<string>(' "\\uD83D\\uDE00\\n\\r\\t\\b\\f\\/\\\\\\"\\u0001" ');
     if (scalar !== '😀\n\r\t\b\f/\\"\u0001') throw new Error("escapes");
     if (parse<string>(stringify<string>(scalar)) !== scalar) throw new Error("escapes on output");
+    const embeddedNul = parse<string>('"a\\u0000b\\u0000c"');
+    if (embeddedNul !== 'a\u0000b\u0000c') throw new Error("embedded NUL read");
+    if (stringify<string>(embeddedNul) !== '"a\\u0000b\\u0000c"') throw new Error("embedded NUL write");
+    if (parse<string>(stringify<string>(embeddedNul)) !== embeddedNul) throw new Error("embedded NUL roundtrip");
+    let bytes: uint8[] = [192, 175];
+    if (string.fromBytes(bytes) !== null) throw new Error("overlong UTF-8");
+    bytes = [226, 130];
+    if (string.fromBytes(bytes) !== null) throw new Error("truncated UTF-8");
+    bytes = [237, 160, 128];
+    if (string.fromBytes(bytes) !== null) throw new Error("surrogate UTF-8");
+    bytes = [226, 40, 161];
+    if (string.fromBytes(bytes) !== null) throw new Error("invalid continuation UTF-8");
     let brackets: string[] = [];
-    for (let k = 0; k < 12000; k += 1) brackets.add("[");
+    for (let k = 0; k < 999; k += 1) brackets.add("[");
     const left = brackets.join("");
     brackets.clear();
-    for (let k = 0; k < 12000; k += 1) brackets.add("]");
+    for (let k = 0; k < 999; k += 1) brackets.add("]");
     const doc = parse<Items>('{"unknown":' + left + 'true' + brackets.join("") + ',"items":[]}');
     if (doc.items.count !== 0) throw new Error("skip");
+    malformed('{"unknown":[' + left + 'true' + brackets.join("") + '],"items":[]}', "nested more than 1000 deep");
 }

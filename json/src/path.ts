@@ -1,3 +1,6 @@
+export const maxDepth: uint32 = 1000;
+export const depthMessage: string = "nested more than 1000 deep";
+
 function hex(n: uint32): string {
     const digit = string.fromCode(n < 10 ? 48 + n : 87 + n);
     if (digit === null) throw new Error("A JSON escape digit must be ASCII");
