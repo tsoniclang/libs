@@ -3,7 +3,7 @@
 The package owns JSON syntax and conversion. The frontend owns type descriptions,
 typed code generation and ownership checks under LLD 13, 20, 22 and 23.
 The same Tsonic source serves each supported target. The package manifest
-enables JavaScript. The package has no runtime dependency on a platform
+enables JavaScript and Mojo. The package has no runtime dependency on a platform
 parser. Reading a number through a platform floating-point value would lose
 some 64-bit integers. Building a dictionary first would hide duplicate keys.
 
@@ -21,7 +21,7 @@ source, its manifest, package metadata and README.
 | src/reader.ts | Syntax, document tokens, lookup, positions and input paths |
 | src/generate.ts | Typed readers, union selection and typed writers |
 | src/writer.ts | Output fragments, indentation and output paths |
-| src/path.ts | String quoting and field names in paths |
+| src/path.ts | String quoting, field names in paths and the path depth limit |
 | test/support/structure.mjs | Compare the module map, public boundary, import order, inventories and limits with the checkout |
 | test/support/run.mjs | Build and run independent clients in test/cases and check diagnostics in test/refused |
 | README.md | Client example and supported values |
@@ -50,7 +50,7 @@ and their companions.
 
 | Test folder | Files |
 | --- | --- |
-| `test/cases` | `test/cases/basic.ts`, `test/cases/classes.ts`, `test/cases/collections.ts`, `test/cases/construct.ts`, `test/cases/errors.ts`, `test/cases/nested-unions.ts`, `test/cases/numbers.ts`, `test/cases/objects.ts`, `test/cases/optional.ts`, `test/cases/paths.ts`, `test/cases/syntax.ts`, `test/cases/unions.ts` |
+| `test/cases` | `test/cases/basic.ts`, `test/cases/classes.ts`, `test/cases/collections.ts`, `test/cases/construct.ts`, `test/cases/depth.ts`, `test/cases/errors.ts`, `test/cases/nested-unions.ts`, `test/cases/numbers.ts`, `test/cases/objects.ts`, `test/cases/optional.ts`, `test/cases/paths.ts`, `test/cases/syntax.ts`, `test/cases/unions.ts` |
 | `test/refused` | `test/refused/finish.ts`, `test/refused/finish.txt`, `test/refused/hidden.ts`, `test/refused/hidden.txt`, `test/refused/incomplete.ts`, `test/refused/incomplete.txt`, `test/refused/internal.ts`, `test/refused/internal.txt`, `test/refused/private.ts`, `test/refused/private.txt`, `test/refused/set.ts`, `test/refused/set.txt` |
 
 A file has at most 600 lines, preferably 500. A folder has at most 20
@@ -98,7 +98,19 @@ and ranking only.
 Validate the complete input before constructing values. An iterative scanner
 records a value’s kind, text or number spelling, input position, parent, name
 or index, size and the first token after its subtree. Parent links track open
-containers. Each object indexes its decoded names once. Token zero stands for
+containers. Count UTF-16 code units as the scanner advances. An input
+character above U+FFFF contributes two units, every other character one.
+Store the current count at the start of a token and report it on errors.
+
+Both directions admit at most 1,000 nested containers, counting each
+object and array, including the outermost. Before entering another,
+report "nested more than 1000 deep" at its path. This keeps recursively
+generated code within the stacks of both targets. The scanner counts open
+containers even inside ignored fields. The writer uses the length of its
+path when starting a container. A scalar at depth 1,000 is valid.
+The same check covers a map encoded as an array of pairs.
+
+Each object indexes its decoded names once. Token zero stands for
 an omitted nullable field. The root is token one. Skip a validated subtree by
 its end index. Typed readers borrow the document.
 
@@ -164,7 +176,13 @@ input in an error.
 ## Public calls
 
 The complete test run inspects the checked calls in successful installed
-clients using the shared JavaScript target reader. Each public function in
+clients using the shared JavaScript target reader. The default run uses
+JavaScript. Setting `TSONIC_DRIVER` selects the Mojo installed client driver
+and runs both an optimized build and one with the address checker. Each
+run uses a fresh folder and checks all results, status codes and resolved
+public calls independently. Successful programs have empty output. A
+refusal requires build exit status 1 and the same diagnostic on both
+targets. Each public function in
 `src/index.ts` has its own declaration location. The two writer overloads
 must both be called. Missing calls fail the run. The tests in `test/refused`
 exercise diagnostics and never count towards this check. Set `TSONIC_USES`
@@ -182,7 +200,9 @@ one level above the package's parent.
 
 | Client | Required observation |
 | --- | --- |
-| `test/cases/syntax.ts` | Truncated escapes, both surrogate errors, hexadecimal digits of both cases and the exact text for escaped controls |
+| `test/cases/syntax.ts` | Truncated escapes, both surrogate errors, hexadecimal digits of both cases, escaped controls, embedded NUL and rejection of invalid UTF-8 at string construction |
+| `test/cases/numbers.ts` | Every integer width and its limits, signed zero, exponent overflow, largest decimal exponent, minimum subnormal and a 17-digit round trip |
+| `test/cases/depth.ts` | At depths 1,000, 1,001 and 100,000, read and write a chain of objects with child lists and check the path of the first rejected container |
 | `test/cases/unions.ts` | First, middle and final alternatives on both input and output, malformed map pairs and nested kind mismatches |
 | `test/cases/paths.ts` | Empty and quoted names, nested indices, the first nonfinite value, UTF-16 offsets after a supplementary character, and a failed constructor at its own path |
 | `test/cases/objects.ts` | Empty class and map output, indentation of a map with key and value pairs, a borrowed input after both writer calls, and selection by a nullable nested field |
