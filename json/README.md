@@ -12,7 +12,7 @@ export function main(): void {
     const compact = stringify<Item>(item);
     const indented = stringify<Item>(item, 2);
     if (compact !== '{"id":9007199254740993,"note":null}') throw new Error(compact);
-    if (indented === compact) throw new Error(indented);
+    if (indented !== '{\n  "id": 9007199254740993,\n  "note": null\n}') throw new Error(indented);
 }
 ```
 
@@ -30,6 +30,8 @@ The result keeps the integer exact and writes the absent note as null. The secon
 
 ## Testing
 
-Run `npm test` with the tsonic-js command installed, or set TSONIC_JS to its start.mjs. The harness creates independent temporary clients. Each case under test/cases must build and run successfully. Each case under test/refused must report its expected diagnostic. The suite includes compiled calls to private helpers, a recursive class, owned constructor arguments, a throwing constructor, and shallow and deeply nested ignored input.
+Put `libs`, `tsonic` and `tsonic-js` beside one another. Use the build host of the compiler for the full run. Run `npm test` in `libs/json` with `tsonic-js` on your path, or set `TSONIC_JS` to its `dist/start.mjs`.
+
+Each case in `test/cases` builds and runs as a separate client, including the example above. The full run checks the [documented signatures](docs/design.md#package-boundary) and resolved client calls to all three declarations. Each case in `test/refused` must report its expected diagnostic. To run individual clients without checking the full set, use `npm test -- paths objects`. If the repositories are elsewhere, set `TSONIC_ROOT` to the compiler checkout and `TSONIC_USES` to `test/support/uses.mjs` of the JavaScript target.
 
 The scanner tracks open containers with parent indices. Typed construction and writing of recursive values still use nested function calls. Very deep accepted values and very large indentation requests can exhaust the host's resources.

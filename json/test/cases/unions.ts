@@ -6,7 +6,35 @@ type B = { b: int32 };
 type C = { c: string };
 type Pair = A | Both;
 
+type Scalar = int32 | boolean | string;
+type Pairs = Map<int32, string> | string[1];
+
+function invalidPairs(input: string): void {
+    try { parse<Pairs>(input); }
+    catch (e) {
+        if (e.message !== "$ — no union member at UTF-16 offset 0") throw move(e);
+        return;
+    }
+    throw new Error("accepted invalid pairs");
+}
+
 export function main(): void {
+    const i = parse<Scalar>("1");
+    const b = parse<Scalar>("false");
+    const s = parse<Scalar>('"x"');
+    if (!is<int32>(i) || stringify<Scalar>(i) !== "1") throw new Error("integer");
+    if (!is<boolean>(b) || stringify<Scalar>(b) !== "false") throw new Error("boolean");
+    if (!is<string>(s) || stringify<Scalar>(s) !== '"x"') throw new Error("text");
+    invalidPairs('{}');
+    invalidPairs('[[1]]');
+    invalidPairs('[[1,2]]');
+    invalidPairs('[[1,"x"],[1,"y"]]');
+    invalidPairs('[["1","x"]]');
+    invalidPairs('[false,false]');
+    const fixed = parse<Pairs>('["z"]');
+    if (!is<string[1]>(fixed) || fixed[0] !== "z") throw new Error("fixed alternative");
+    const pairs = parse<Pairs>('[[7,"ok"]]');
+    if (!is<Map<int32, string>>(pairs) || pairs[7] !== "ok") throw new Error("pairs alternative");
     const big = parse<Pair>('{"b":2,"a":1}');
     if (!is<Both>(big)) throw new Error("must prefer both names");
     if (big.a + big.b !== 3) throw new Error("fields");

@@ -50,7 +50,7 @@ export class Document {
             p = parent;
         }
         let out: string[] = ["$"];
-        while (parts.count !== 0) out.add(parts.pop() ?? "");
+        for (let i = parts.count; i !== 0; i -= 1) out.add(parts[i - 1]);
         return out.join("");
     }
 
@@ -136,8 +136,7 @@ class Scanner {
         if (c === 116) return 9;
         if (c !== 117) throw this.error("invalid escape");
         const high = this.hex();
-        if (high < 55296 || high > 57343) return high;
-        if (high > 56319) throw this.error("unpaired low surrogate");
+        if (high < 55296 || high > 56319) return high;
         this.expect(92);
         this.expect(117);
         const low = this.hex();
@@ -155,7 +154,7 @@ class Scanner {
                 this.take();
                 if (c === 34) return parts.join("");
                 const ch = string.fromCode(this.escape());
-                if (ch === null) throw this.error("invalid Unicode scalar");
+                if (ch === null) throw this.error("unpaired low surrogate");
                 parts.add(ch);
                 start = this.at;
             } else {

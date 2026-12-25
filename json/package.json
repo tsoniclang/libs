@@ -11,5 +11,5 @@
     "publishConfig": { "access": "public" },
     "type": "module",
     "files": ["src", "tsonic.json"],
-    "scripts": { "test": "node test/run.mjs" }
+    "scripts": { "test": "node test/support/run.mjs" }
 }

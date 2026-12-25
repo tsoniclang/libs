@@ -9,9 +9,8 @@ some 64-bit integers. Building a dictionary first would hide duplicate keys.
 
 ## Package boundary
 
-The release contains `@tsonic/json` 0.1.0 as the sixth npm archive, after
-`@tsonic/globals-js`. Clients install the package independently and import
-its public functions from `@tsonic/json`. The archive contains the Tsonic
+The npm package is `@tsonic/json` 0.1.0. Clients install it independently
+and import its public functions from `@tsonic/json`. The archive contains the Tsonic
 source, its manifest, package metadata and README.
 
 | File | Responsibility |
@@ -23,7 +22,8 @@ source, its manifest, package metadata and README.
 | src/generate.ts | Typed readers, union selection and typed writers |
 | src/writer.ts | Output fragments, indentation and output paths |
 | src/path.ts | String quoting and field names in paths |
-| test/run.mjs | Build and run independent clients in test/cases and check diagnostics in test/refused |
+| test/support/structure.mjs | Compare the module map, public boundary, import order, inventories and limits with the checkout |
+| test/support/run.mjs | Build and run independent clients in test/cases and check diagnostics in test/refused |
 | README.md | Client example and supported values |
 
 `parse<T>(source: string): T` reads one complete value and returns an owned
@@ -32,6 +32,36 @@ JSON. `stringify<T>(value: T, indent: uint32): string` uses that many spaces
 per level, a newline before each item and closing delimiter of a nonempty
 container, and a space after each colon. Zero means compact output.
 
+In a quoted control escape each hexadecimal digit comes from a number
+between 0 and 15. Its code point must be ASCII. Failure of that conversion
+is an internal error. Omitting a digit would produce invalid JSON.
+
+## Structure
+
+The package provides one importable module. The typed functions call a
+generator which uses the reader and writer. Both use path formatting.
+Imports between files must have no cycle. The table above gives the full
+paths of the package and runner files. The test tables name the clients
+and their companions.
+
+| Module folder | Owns | May import | Public files | Part | Tests |
+| --- | --- | --- | --- | --- | --- |
+| `src` | Typed JSON input and output | — | `index.ts` | Typed functions, reading and writing, unions and failures | `test/cases`, `test/refused` |
+
+| Test folder | Files |
+| --- | --- |
+| `test/cases` | `test/cases/basic.ts`, `test/cases/classes.ts`, `test/cases/collections.ts`, `test/cases/construct.ts`, `test/cases/errors.ts`, `test/cases/nested-unions.ts`, `test/cases/numbers.ts`, `test/cases/objects.ts`, `test/cases/optional.ts`, `test/cases/paths.ts`, `test/cases/syntax.ts`, `test/cases/unions.ts` |
+| `test/refused` | `test/refused/finish.ts`, `test/refused/finish.txt`, `test/refused/hidden.ts`, `test/refused/hidden.txt`, `test/refused/incomplete.ts`, `test/refused/incomplete.txt`, `test/refused/internal.ts`, `test/refused/internal.txt`, `test/refused/private.ts`, `test/refused/private.txt`, `test/refused/set.ts`, `test/refused/set.txt` |
+
+A file has at most 600 lines, preferably 500. A folder has at most 20
+units, preferably 15. Count a file and companions such as `x.ts`,
+`x.rules.json`, `x.mjs` and `x.out` once. Subfolders do not count.
+Group three or more names starting with the same word under that word.
+Divide by subject. Only test tools use `support`. The names `internal`,
+`misc`, `common` and `helpers` give no subject. Tests belong below
+their subject, never directly in `test`. The runner checks these rules,
+the declared public files and all file lists before running the clients.
+
 ## Typed functions
 
 At compile time, inspect one level of `ast<T>()` for each closed type. Use
@@ -39,6 +69,29 @@ At compile time, inspect one level of `ast<T>()` for each closed type. Use
 use the same generic functions. A recursive class containing a list of itself
 therefore reuses its closed instance. Quote field names in generated literals.
 The input document never contributes program text.
+
+### Generator cases
+
+The compiler evaluates `src/generate.ts`. The installed clients exercise
+the selected code. The table names the type forms used to select each path.
+Case names refer to `test/cases` unless marked as refusals.
+
+| Decision | Type forms and expected results | Clients |
+| --- | --- | --- |
+| Scalar conversion | null, boolean and string tokens, signed and unsigned integers of all four widths, two floating types. Check bounds, exact text and invalid tokens. | numbers.ts, syntax.ts, unions.ts |
+| Sequence | Variable lists, empty and nonempty fixed arrays. Check fixed length, nested elements and selection within a union. | collections.ts, errors.ts, nested-unions.ts, unions.ts |
+| Dictionary | String keys select objects. Other keys select pairs. Test both forms inside unions, duplicate keys, wrong lengths, empty and indented output. | collections.ts, objects.ts, nested-unions.ts, unions.ts |
+| Member lookup | Required members, missing nullable fields, a null-only field, explicit null and nested nullable selections. | basic.ts, optional.ts, objects.ts, classes.ts |
+| Object generation | Empty and populated classes and records, recursive and owned fields, constructor order, rest and nullable inputs, constructor failure, cleanup and exact field order. | classes.ts, construct.ts, objects.ts, paths.ts |
+| Class refusal | Hidden fields, finish obligation, nonpublic constructor and constructor missing a public field. | refused/hidden.ts, refused/finish.ts, refused/private.ts, refused/incomplete.ts |
+| Union dispatch | Single nullable member, several alternatives, exact and partial matches, ambiguous and missing alternatives. No construction of unselected members. Check each writer arm. | unions.ts, nested-unions.ts, optional.ts, objects.ts, construct.ts |
+| Type descriptions | Set has no description and the compiler rejects it before generation. | refused/set.ts |
+
+LLD 22 enumerates every basic name and reserves `LaterType` without a
+constructible value. The two errors for an unknown scalar or description
+name the unexpected BasicType or reserved LaterType and identify the
+compiler type description as its source. The generator emits arrows for reading, writing
+and ranking only.
 
 ## Reading and writing
 
@@ -51,8 +104,13 @@ its end index. Typed readers borrow the document.
 
 Reject malformed numbers, invalid escapes, unpaired surrogates, duplicate
 decoded names and trailing input even in documents with ignored fields.
+The quoting pass stops when the scalar and its next position are absent.
 The writer collects fragments, tracks its current path, builds its indentation
-unit on demand and joins once. Render paths only on error.
+unit on demand and joins once. Render paths only on error. Read path
+segments in reverse index order without popping them. Decode a high
+surrogate only with a following low surrogate. The scalar conversion
+rejects a lone low surrogate. A truncated escape reports the offset at
+the end of the input.
 
 | Type | Representation and rule |
 | --- | --- |
@@ -82,11 +140,17 @@ names do not count towards a score. Select the unique highest match.
 Zero matches and ties fail. For an object with a and b, a member declaring
 both wins over one declaring only a. Two members declaring a and b separately
 tie. Construct the selected value once and propagate any constructor failure.
-Write the actual member using the language’s type tests. Distinct types with
-the same representation may give ambiguous input.
+Write the actual member using the language’s type tests. The typed reader validates
+the winner once. After each earlier member has been excluded, the last
+member is the only possible reader or writer. Distinct types with the
+same representation may give ambiguous input.
 
 The cases in `test/cases/unions.ts` and `test/cases/nested-unions.ts` cover
 selection at the root and across containers, including ties and failures.
+A record in an outer choice can itself contain a choice of two non-null
+types. A unique match on the inner field selects the record. An inner
+tie gives that record no rank, so the outer choice can fail with no
+matching member.
 
 ## Failures
 
@@ -94,5 +158,32 @@ Throw an Error with a path starting at `$`. Use field names, zero-based
 indices and quoted brackets for other names. Syntax failures include a
 zero-based UTF-16 position. Report a missing field at its own path and a
 constructor failure at its object. Report the first unwritable value at its
-path. Reject unsupported types during generation. Never include the full
+path. Reject unsupported types during generation. For a class rejected by a generator guard, require CONST04 at the client call with the reason thrown by the guard and the guard line in the related locations. Never include the full
 input in an error.
+
+## Public calls
+
+The complete test run inspects the checked calls in successful installed
+clients using the shared JavaScript target reader. Each public function in
+`src/index.ts` has its own declaration location. The two writer overloads
+must both be called. Missing calls fail the run. The tests in `test/refused`
+exercise diagnostics and never count towards this check. Set `TSONIC_USES`
+to the path of the JavaScript target’s `test/support/uses.mjs` and
+`TSONIC_ROOT` to the compiler root when the checkouts are not siblings.
+
+The check in `test/support/run.mjs` compares the public modules from `tsonic.json`
+and the declarations of `src/index.ts` with the package boundary above.
+The only public module is `index.ts`. Every exported function starts at the
+beginning of a line. The example in `README.md` is the client in
+`test/cases/basic.ts`. Its two writes compare the complete strings.
+The full run checks the example, the signatures and the resolved calls
+together. For sibling checkouts the reader and compiler are beside `libs`,
+one level above the package's parent.
+
+| Client | Required observation |
+| --- | --- |
+| `test/cases/syntax.ts` | Truncated escapes, both surrogate errors, hexadecimal digits of both cases and the exact text for escaped controls |
+| `test/cases/unions.ts` | First, middle and final alternatives on both input and output, malformed map pairs and nested kind mismatches |
+| `test/cases/paths.ts` | Empty and quoted names, nested indices, the first nonfinite value, UTF-16 offsets after a supplementary character, and a failed constructor at its own path |
+| `test/cases/objects.ts` | Empty class and map output, indentation of a map with key and value pairs, a borrowed input after both writer calls, and selection by a nullable nested field |
+| `test/refused/set.ts`, `test/refused/set.txt` | A set has no type description, so the compiler reports AST02 |
