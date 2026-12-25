@@ -1,6 +1,6 @@
 # @tsonic/json
 
-Read and write JSON with Tsonic types. The package currently supports the JavaScript target.
+Read and write JSON with Tsonic types. Install `@tsonic/json` for the JavaScript target.
 
 ```ts
 import { parse, stringify } from "@tsonic/json";
@@ -25,7 +25,7 @@ The result keeps the integer exact and writes the absent note as null. The secon
 - Lists and fixed arrays use JSON arrays. A map with text keys uses an object. Maps with integral or boolean keys use arrays of key and value pairs. Keys must be unique.
 - Missing nullable fields become null. Other fields are required. Objects can have extra names. Record output follows the layout order. Class output follows field declaration order.
 - A class must expose all its fields. Reading requires a public constructor covering them all, and no finish obligation. Arguments follow constructor order and the declared ownership. The selected constructor runs once. An error from it ends conversion.
-- Among matching union members, prefer a unique member that recognizes every supplied name. When none recognizes all names, accept only a unique match. Other combinations are ambiguous. A first member with only field a loses to a second member with a and b when both fields are present. A member with only a and another with only b tie on that object.
+- Among matching union members, prefer a unique member that recognizes every supplied name, including names nested in objects, lists, arrays and map values. When none recognizes all names, accept only a unique match. Other combinations are ambiguous. A first member with only field a loses to a second member with a and b when both fields are present. A member with only a and another with only b tie on that object.
 - Paths begin at the root dollar sign. Input positions in scanner diagnostics count UTF-16 units from zero. The current compiler reports unsupported generated constructions as CONST04 with a related location at the failing guard in src/generate.ts.
 
 ## Testing

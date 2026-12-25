@@ -2,12 +2,17 @@
 
 The package owns JSON syntax and conversion. The frontend owns type descriptions,
 typed code generation and ownership checks under LLD 13, 20, 22 and 23.
-Every target uses the same Tsonic source. The JavaScript target is the first
-available implementation. The package has no runtime dependency on a platform
+The same Tsonic source serves each supported target. The package manifest
+enables JavaScript. The package has no runtime dependency on a platform
 parser. Reading a number through a platform floating-point value would lose
 some 64-bit integers. Building a dictionary first would hide duplicate keys.
 
 ## Package boundary
+
+The release contains `@tsonic/json` 0.1.0 as the sixth npm archive, after
+`@tsonic/globals-js`. Clients install the package independently and import
+its public functions from `@tsonic/json`. The archive contains the Tsonic
+source, its manifest, package metadata and README.
 
 | File | Responsibility |
 | --- | --- |
@@ -69,12 +74,19 @@ Preserve ordinary cleanup on every exit.
 Recognize null through the absent flag. For multiple alternatives, validate
 kinds, required names, nested values, lengths and scalar ranges without
 constructing class instances. A match that recognizes every name in the
-object outranks one ignoring any name. Select the unique highest match.
+input outranks one ignoring any name. This includes names inside every
+field, list or fixed-array element and map value. A child that fails rules
+out its parent. A child that ignores names makes the parent a partial
+match. An object that ignores a name of its own is also partial. Extra
+names do not count towards a score. Select the unique highest match.
 Zero matches and ties fail. For an object with a and b, a member declaring
 both wins over one declaring only a. Two members declaring a and b separately
 tie. Construct the selected value once and propagate any constructor failure.
 Write the actual member using the language’s type tests. Distinct types with
 the same representation may give ambiguous input.
+
+The cases in `test/cases/unions.ts` and `test/cases/nested-unions.ts` cover
+selection at the root and across containers, including ties and failures.
 
 ## Failures
 
