@@ -9,9 +9,8 @@ some 64-bit integers. Building a dictionary first would hide duplicate keys.
 
 ## Package boundary
 
-The release contains `@tsonic/json` 0.1.0 as the sixth npm archive, after
-`@tsonic/globals-js`. Clients install the package independently and import
-its public functions from `@tsonic/json`. The archive contains the Tsonic
+The npm package is `@tsonic/json` 0.1.0. Clients install it independently
+and import its public functions from `@tsonic/json`. The archive contains the Tsonic
 source, its manifest, package metadata and README.
 
 | File | Responsibility |
