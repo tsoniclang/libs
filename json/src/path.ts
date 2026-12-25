@@ -5,9 +5,10 @@ export function quote(s: string): string {
     let pieces: string[] = ['"'];
     let from = s.start;
     let at = from;
-    while (at !== s.end) {
-        const c = at.code ?? 0;
-        const next = at.next() ?? s.end;
+    while (true) {
+        const c = at.code;
+        const next = at.next();
+        if (c === null || next === null) break;
         if (c < 32 || c === 34 || c === 92) {
             if (from !== at) pieces.add(s.slice(from, at));
             if (c === 34) pieces.add('\\"');
