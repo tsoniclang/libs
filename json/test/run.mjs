@@ -57,12 +57,26 @@ console.log(count-failed, "of", count, "cases passed");
 if (failed || !count) process.exitCode = 1;
 
 if (!filters.length) {
+    process.env.TSONIC_ROOT ??= resolve(root, "../../tsonic");
     const reader = process.env.TSONIC_USES ?? resolve(root, "../../tsonic-js/test/support/uses.mjs");
     const { collectUses } = await import(pathToFileURL(reader));
     const used = new Set(collectUses(root, clients).filter(row => row.module === "index.ts").map(row => row.start));
-    const source = readFileSync(join(root, "src/index.ts"), "utf8");
-    for (const item of source.matchAll(/^export .+/gm)) {
-        assert(item[0].startsWith("export function "), "Unexpected public declaration " + item[0]);
-        assert(used.has(item.index), "Missing client call for " + item[0].split("{")[0]);
+    const read = path => readFileSync(join(root, path), "utf8");
+    const { internal } = JSON.parse(read("tsonic.json"));
+    const modules = readdirSync(join(root, "src"), { recursive: true })
+        .filter(path => path.endsWith(".ts") && !internal.includes(path.slice(0, -3)));
+    assert.deepEqual(modules, ["index.ts"], "Check client calls for each public module");
+    const design = read("docs/design.md");
+    const source = read("src/index.ts");
+    const declarations = [...source.matchAll(/^export .+/gm)];
+    assert.ok(declarations.length, "No public functions found");
+    for (const item of declarations) {
+        const signature = /^export function (.+?) \{/.exec(item[0])?.[1];
+        assert.ok(signature, "Unexpected public declaration " + item[0]);
+        assert.ok(design.includes("`" + signature + "`"), "Missing documented signature for " + signature);
+        assert.ok(used.has(item.index), "Missing client call for " + signature);
     }
+    const example = /```ts\n([^]*?)```/.exec(read("README.md"))?.[1];
+    assert.equal(example, read("test/cases/basic.ts"), "The README must show the tested client");
+    console.log(declarations.length, "public declarations documented and called");
 }
