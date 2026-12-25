@@ -79,7 +79,11 @@ its end index. Typed readers borrow the document.
 Reject malformed numbers, invalid escapes, unpaired surrogates, duplicate
 decoded names and trailing input even in documents with ignored fields.
 The writer collects fragments, tracks its current path, builds its indentation
-unit on demand and joins once. Render paths only on error.
+unit on demand and joins once. Render paths only on error. Read path
+segments in reverse index order without popping them. Decode a high
+surrogate only with a following low surrogate. The scalar conversion
+rejects a lone low surrogate. A truncated escape reports the offset at
+the end of the input.
 
 | Type | Representation and rule |
 | --- | --- |
@@ -109,8 +113,10 @@ names do not count towards a score. Select the unique highest match.
 Zero matches and ties fail. For an object with a and b, a member declaring
 both wins over one declaring only a. Two members declaring a and b separately
 tie. Construct the selected value once and propagate any constructor failure.
-Write the actual member using the language’s type tests. Distinct types with
-the same representation may give ambiguous input.
+Write the actual member using the language’s type tests. The typed reader validates
+the winner once. After each earlier member has been excluded, the last
+member is the only possible reader or writer. Distinct types with the
+same representation may give ambiguous input.
 
 The cases in `test/cases/unions.ts` and `test/cases/nested-unions.ts` cover
 selection at the root and across containers, including ties and failures.
@@ -145,6 +151,8 @@ one level above the package's parent.
 
 | Client | Required observation |
 | --- | --- |
+| `test/cases/syntax.ts` | Truncated escapes, both surrogate errors, hexadecimal digits of both cases and the exact text for escaped controls |
+| `test/cases/unions.ts` | First, middle and final alternatives on both input and output, malformed map pairs and nested kind mismatches |
 | `test/cases/paths.ts` | Empty and quoted names, nested indices, the first nonfinite value, UTF-16 offsets after a supplementary character, and a failed constructor at its own path |
 | `test/cases/objects.ts` | Empty class and map output, indentation of a map with key and value pairs, a borrowed input after both writer calls, and selection by a nullable nested field |
 | `test/refused/set.ts`, `test/refused/set.txt` | A set has no type description, so the compiler reports AST02 |
