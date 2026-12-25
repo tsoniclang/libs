@@ -96,3 +96,13 @@ zero-based UTF-16 position. Report a missing field at its own path and a
 constructor failure at its object. Report the first unwritable value at its
 path. Reject unsupported types during generation. Never include the full
 input in an error.
+
+## Public calls
+
+The complete test run inspects the checked calls in successful installed
+clients using the shared JavaScript target reader. Each public function in
+`src/index.ts` has its own declaration location. The two writer overloads
+must both be called. Missing calls fail the run. The tests in `test/refused`
+exercise diagnostics and never count towards this check. Set `TSONIC_USES`
+to the path of the JavaScript target’s `test/support/uses.mjs` and
+`TSONIC_ROOT` to the compiler root when the checkouts are not siblings.
