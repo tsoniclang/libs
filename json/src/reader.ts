@@ -113,6 +113,7 @@ function digit(c: uint32): boolean { return c >= 48 && c <= 57; }
 class Scanner {
     source: string;
     at: Position;
+    current: uint32;
     offset: uint32;
     depth: uint32;
     doc: Document;
@@ -123,6 +124,7 @@ class Scanner {
     constructor(s: string) {
         this.source = s;
         this.at = s.start;
+        this.current = this.at.code ?? 1114112;
         this.offset = 0;
         this.depth = 0;
         this.doc = new Document();
@@ -138,22 +140,22 @@ class Scanner {
         return new Error(`${path} at UTF-16 offset ${this.offset} — ${why}`);
     }
 
-    peek(): uint32 { return this.at.code ?? 1114112; }
     take(this: mut<Scanner>): uint32 {
-        const c = this.peek();
+        const c = this.current;
         const next = this.at.next();
         if (next === null) throw this.error("unexpected end");
+        this.current = next.code ?? 1114112;
         this.at = next;
         this.offset += c >= 65536 ? 2 : 1;
         return c;
     }
     expect(this: mut<Scanner>, c: uint32): void {
-        if (this.peek() !== c) throw this.error("unexpected token");
+        if (this.current !== c) throw this.error("unexpected token");
         this.take();
     }
     space(this: mut<Scanner>): void {
         while (true) {
-            const c = this.peek();
+            const c = this.current;
             if (c !== 32 && c !== 9 && c !== 10 && c !== 13) return;
             this.take();
         }
@@ -192,7 +194,7 @@ class Scanner {
         let parts: string[] = [];
         let start = this.at;
         while (true) {
-            const c = this.peek();
+            const c = this.current;
             if (c === 34 || c === 92) {
                 if (c === 34 && parts.count === 0) {
                     const value = this.source.slice(start, this.at);
@@ -213,21 +215,21 @@ class Scanner {
         }
     }
     digits(this: mut<Scanner>): void {
-        if (!digit(this.peek())) throw this.error("expected digit");
-        while (digit(this.peek())) this.take();
+        if (!digit(this.current)) throw this.error("expected digit");
+        while (digit(this.current)) this.take();
     }
     number(this: mut<Scanner>): string {
         const start = this.at;
-        if (this.peek() === 45) this.take();
-        if (this.peek() === 48) this.take();
+        if (this.current === 45) this.take();
+        if (this.current === 48) this.take();
         else this.digits();
-        if (this.peek() === 46) {
+        if (this.current === 46) {
             this.take();
             this.digits();
         }
-        if (this.peek() === 69 || this.peek() === 101) {
+        if (this.current === 69 || this.current === 101) {
             this.take();
-            if (this.peek() === 43 || this.peek() === 45) this.take();
+            if (this.current === 43 || this.current === 45) this.take();
             this.digits();
         }
         return this.source.slice(start, this.at);
@@ -237,7 +239,7 @@ class Scanner {
     value(this: mut<Scanner>): void {
         this.space();
         const pos = this.offset;
-        const c = this.peek();
+        const c = this.current;
         let kind = numberKind;
         let data: uint32 = 0;
         if (c === 123 || c === 91) {
@@ -280,7 +282,7 @@ class Scanner {
             const p = this.parent;
             const obj = this.doc.tokens[p].kind === objectKind;
             const close: uint32 = obj ? 125 : 93;
-            if (this.peek() === close) {
+            if (this.current === close) {
                 this.take();
                 this.depth -= 1;
                 this.doc.tokens[p].after = this.doc.tokens.count;

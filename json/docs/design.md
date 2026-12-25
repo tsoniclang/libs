@@ -240,18 +240,20 @@ array of records with a `uint32` and a `string` field. The handwritten Mojo
 control accepted only this shape and unescaped names. Each run compared
 the written string with the input.
 
-The machine ran Linux x86-64 on an AMD Ryzen 9 5900X. The runs used
-Node 26.13.1, the JavaScript target 0.3.0 and Mojo 1.3.0 with the
-optimized build of target revision `7692c33`. The table gives the best
-time for each operation in five separate processes. Input construction
-and result checks took place outside the timed intervals. The memory
+The machine ran Linux x86-64 on an AMD Ryzen 9 5900X. The JavaScript
+runs used Node 26.13.1 and the JavaScript target 0.3.0. Optimized builds
+used Mojo 1.3.0. The Mojo target was at `787b402` for the final Position
+measurement and `7692c33` for the earlier UTF-8 comparison.
+The table gives the best time for each operation in five separate
+processes. Input construction and result checks took place outside
+the timed intervals. The memory
 column gives the range of peak resident sizes for the entire process.
 
 | Implementation | Read (ms) | Write (ms) | Peak (KiB) |
 | --- | ---: | ---: | ---: |
-| JavaScript target, Position | 2742.6 | 914.1 | 1350436–1478208 |
+| JavaScript target, Position | 2543.9 | 916.1 | 1351392–1478852 |
 | JavaScript target, UTF-8 byte offsets | 2972.5 | 1173.0 | 1563912–1676288 |
-| Mojo target, Position | 1396.1 | 186.4 | 583416–583920 |
+| Mojo target, Position | 1244.2 | 159.8 | 583512–584176 |
 | Mojo target, UTF-8 byte offsets | 950.6 | 169.5 | 526704–527500 |
 | Node JSON.parse and JSON.stringify | 380.2 | 120.0 | 372252–373528 |
 | Handwritten Mojo | 73.3 | 86.5 | 211600–211880 |
