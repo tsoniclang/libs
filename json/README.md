@@ -1,6 +1,9 @@
 # @tsonic/json
 
-Read and write JSON with Tsonic types. Install `@tsonic/json` for the JavaScript or Mojo target.
+Read and write JSON with Tsonic types. For JavaScript install
+`@tsonic/json` with npm. For Mojo add the channel containing the conda
+package to `pixi.toml`, declare `json` under `[dependencies]` and run
+`pixi install`. Both targets use the import name `@tsonic/json`.
 
 ```ts
 import { parse, stringify } from "@tsonic/json";

@@ -110,6 +110,12 @@ containers. Count UTF-16 code units as the scanner advances. An input
 character above U+FFFF contributes two units, every other character one.
 Store the current count at the start of a token and report it on errors.
 
+Keep the current Unicode scalar beside its `Position`. The value
+1,114,112 is outside Unicode and marks the end. Tests for whitespace,
+digits and delimiters read that field. Advancing reads the next scalar
+once before installing its position. The write is the final use of the
+new position, so the compiler can transfer it directly.
+
 Both directions admit at most 1,000 nested containers, counting each
 object and array, including the outermost. Before entering another,
 report "nested more than 1000 deep" at its path. This keeps recursively
