@@ -29,7 +29,7 @@ function scalar(name: string, mode: string): string {
     const word = name === "string" || name === "boolean" || name === "null";
     if (!word && name !== "int8" && name !== "uint8" && name !== "int16" && name !== "uint16"
         && name !== "int32" && name !== "uint32" && name !== "int64" && name !== "uint64"
-        && name !== "float32" && name !== "float64") throw new Error("unsupported JSON scalar " + name);
+        && name !== "float32" && name !== "float64") throw new Error("The compiler supplied an unknown BasicType name for JSON: " + name);
     if (mode === "write") {
         if (name === "null") return 'w.put("null");';
         if (name === "string") return 'w.put(quote(x));';
@@ -181,7 +181,7 @@ function generate(t: TypeAst, mode: string): Program {
     else if (is<UnionType>(t)) body = union(t, mode, refs);
     else if (is<ClassType>(t)) body = object(t, mode, refs);
     else if (is<RecordType>(t)) body = object(t, mode, refs);
-    else throw new Error("unsupported JSON type");
+    else throw new Error("The compiler supplied the reserved LaterType or an unknown TypeAst to JSON");
     let names: string[] = [];
     for (let i: uint32 = 0; i < refs.count; i += 1) names.add(`J${i}`);
     const head = names.count === 0 ? "" : "<" + names.join(",") + ">";
