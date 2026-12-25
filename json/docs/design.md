@@ -23,7 +23,8 @@ source, its manifest, package metadata and README.
 | src/generate.ts | Typed readers, union selection and typed writers |
 | src/writer.ts | Output fragments, indentation and output paths |
 | src/path.ts | String quoting and field names in paths |
-| test/run.mjs | Build and run independent clients in test/cases and check diagnostics in test/refused |
+| test/support/structure.mjs | Compare the module map, public boundary, import order, inventories and limits with the checkout |
+| test/support/run.mjs | Build and run independent clients in test/cases and check diagnostics in test/refused |
 | README.md | Client example and supported values |
 
 `parse<T>(source: string): T` reads one complete value and returns an owned
@@ -31,6 +32,32 @@ result. `stringify<T>(value: T): string` borrows its input and returns compact
 JSON. `stringify<T>(value: T, indent: uint32): string` uses that many spaces
 per level, a newline before each item and closing delimiter of a nonempty
 container, and a space after each colon. Zero means compact output.
+
+## Structure
+
+The package provides one importable module. The typed functions call a
+generator which uses the reader and writer. Both use path formatting.
+Imports between files must have no cycle. The table above gives the full
+paths of the package and runner files. The test tables name the clients
+and their companions.
+
+| Module folder | Owns | May import | Public files | Part | Tests |
+| --- | --- | --- | --- | --- | --- |
+| `src` | Typed JSON input and output | — | `index.ts` | Typed functions, reading and writing, unions and failures | `test/cases`, `test/refused` |
+
+| Test folder | Files |
+| --- | --- |
+| `test/cases` | `test/cases/basic.ts`, `test/cases/classes.ts`, `test/cases/collections.ts`, `test/cases/construct.ts`, `test/cases/errors.ts`, `test/cases/nested-unions.ts`, `test/cases/numbers.ts`, `test/cases/objects.ts`, `test/cases/optional.ts`, `test/cases/paths.ts`, `test/cases/syntax.ts`, `test/cases/unions.ts` |
+| `test/refused` | `test/refused/finish.ts`, `test/refused/finish.txt`, `test/refused/hidden.ts`, `test/refused/hidden.txt`, `test/refused/incomplete.ts`, `test/refused/incomplete.txt`, `test/refused/internal.ts`, `test/refused/internal.txt`, `test/refused/set.ts`, `test/refused/set.txt` |
+
+A file has at most 600 lines, preferably 500. A folder has at most 20
+units, preferably 15. Count a file and companions such as `x.ts`,
+`x.rules.json`, `x.mjs` and `x.out` once. Subfolders do not count.
+Group three or more names starting with the same word under that word.
+Divide by subject. Only test tools use `support`. The names `internal`,
+`misc`, `common` and `helpers` give no subject. Tests belong below
+their subject, never directly in `test`. The runner checks these rules,
+the declared public files and all file lists before running the clients.
 
 ## Typed functions
 
@@ -107,7 +134,7 @@ exercise diagnostics and never count towards this check. Set `TSONIC_USES`
 to the path of the JavaScript target’s `test/support/uses.mjs` and
 `TSONIC_ROOT` to the compiler root when the checkouts are not siblings.
 
-The check in `test/run.mjs` compares the public modules from `tsonic.json`
+The check in `test/support/run.mjs` compares the public modules from `tsonic.json`
 and the declarations of `src/index.ts` with the package boundary above.
 The only public module is `index.ts`. Every exported function starts at the
 beginning of a line. The example in `README.md` is the client in
