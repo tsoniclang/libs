@@ -90,7 +90,8 @@ Case names refer to `test/cases` unless marked as refusals.
 
 LLD 22 enumerates every basic name and reserves `LaterType` without a
 constructible value. The two errors for an unknown scalar or description
-guard these invariants. The generator emits arrows for reading, writing
+name the unexpected BasicType or reserved LaterType and identify the
+compiler type description as its source. The generator emits arrows for reading, writing
 and ranking only.
 
 ## Reading and writing
