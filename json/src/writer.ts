@@ -1,13 +1,13 @@
-import { depthMessage, field, maxDepth, quote } from "./path";
+import { depthMessage, field, maxDepth } from "./path";
 
 export class Writer {
-    parts: string[];
+    out: string;
     path: (uint32 | string)[];
     indent: uint32;
     unit: string;
 
     constructor(indent: uint32) {
-        this.parts = [];
+        this.out = "";
         this.path = [];
         this.indent = indent;
         this.unit = "";
@@ -27,7 +27,7 @@ export class Writer {
         this.put(opening);
     }
 
-    put(this: mut<Writer>, s: string): void { this.parts.add(s); }
+    put(this: mut<Writer>, s: string): void { this.out += s; }
     number(this: mut<Writer>, s: string): void {
         if (s === "NaN" || s === "-Infinity" || s === "Infinity") throw this.error("nonfinite number");
         this.put(s);
@@ -35,21 +35,21 @@ export class Writer {
 
     private line(this: mut<Writer>): void {
         if (this.indent === 0) return;
-        this.parts.add("\n");
+        this.out += "\n";
         if (this.unit === "" && this.path.count !== 0) {
             let spaces: string[] = [];
             for (let j: uint32 = 0; j < this.indent; j += 1) spaces.add(" ");
             this.unit = spaces.join("");
         }
-        for (let i: uint32 = 0; i < this.path.count; i += 1) this.parts.add(this.unit);
+        for (let i: uint32 = 0; i < this.path.count; i += 1) this.out += this.unit;
     }
 
-    key(this: mut<Writer>, name: string, first: boolean): void {
+    key(this: mut<Writer>, name: string, label: string, first: boolean): void {
         if (!first) this.put(",");
         this.path.add(name);
         this.line();
-        this.put(quote(name));
-        this.put(this.indent > 0 ? ": " : ":");
+        this.put(label);
+        if (this.indent > 0) this.put(" ");
     }
 
     element(this: mut<Writer>, index: uint32): void {

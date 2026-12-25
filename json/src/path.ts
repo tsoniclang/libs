@@ -9,7 +9,7 @@ function hex(n: uint32): string {
 
 // Copy unchanged spans together. A control character is never emitted literally.
 export function quote(s: string): string {
-    let pieces: string[] = ['"'];
+    let pieces: string[] = [];
     let from = s.start;
     let at = from;
     while (true) {
@@ -17,6 +17,7 @@ export function quote(s: string): string {
         const next = at.next();
         if (c === null || next === null) break;
         if (c < 32 || c === 34 || c === 92) {
+            if (pieces.count === 0) pieces.add('"');
             if (from !== at) pieces.add(s.slice(from, at));
             if (c === 34) pieces.add('\\"');
             else if (c === 92) pieces.add('\\\\');
@@ -30,6 +31,7 @@ export function quote(s: string): string {
         }
         at = next;
     }
+    if (pieces.count === 0) return '"' + s + '"';
     if (from !== at) pieces.add(s.slice(from, at));
     pieces.add('"');
     return pieces.join("");

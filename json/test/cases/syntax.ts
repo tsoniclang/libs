@@ -48,6 +48,13 @@ export function main(): void {
     const scalar = parse<string>(' "\\uD83D\\uDE00\\n\\r\\t\\b\\f\\/\\\\\\"\\u0001" ');
     if (scalar !== '😀\n\r\t\b\f/\\"\u0001') throw new Error("escapes");
     if (parse<string>(stringify<string>(scalar)) !== scalar) throw new Error("escapes on output");
+    badEscape('"雨\\😀"', "5 — invalid escape");
+    badEscape('"雨\\n😀', "6 — unexpected end");
+    badEscape('"雨\\n😀"😀', "7 — trailing input");
+    const mixed = parse<string>('"雪\\n🙂\\u0021根果"');
+    if (mixed !== "雪\n🙂!根果" || parse<string>(stringify<string>(mixed)) !== mixed) {
+        throw new Error("text around escapes");
+    }
     const embeddedNul = parse<string>('"a\\u0000b\\u0000c"');
     if (embeddedNul !== 'a\u0000b\u0000c') throw new Error("embedded NUL read");
     if (stringify<string>(embeddedNul) !== '"a\\u0000b\\u0000c"') throw new Error("embedded NUL write");

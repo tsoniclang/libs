@@ -1,24 +1,27 @@
 import { depthMessage, field, maxDepth } from "./path";
 
+export const nullKind: uint8 = 0;
+export const booleanKind: uint8 = 1;
+export const numberKind: uint8 = 2;
+export const stringKind: uint8 = 3;
+export const arrayKind: uint8 = 4;
+export const objectKind: uint8 = 5;
+
 class Token {
-    readonly kind: string;
-    readonly value: string;
+    readonly kind: uint8;
+    data: uint32;
     readonly position: uint32;
     readonly parent: uint32;
-    readonly key: string;
-    readonly ordinal: uint32;
-    readonly table: uint32;
+    readonly label: uint32;
     after: uint32;
     size: uint32;
 
-    constructor(kind: string, value: string, position: uint32, parent: uint32, key: string, ordinal: uint32, table: uint32) {
+    constructor(kind: uint8, data: uint32, position: uint32, parent: uint32, label: uint32) {
         this.kind = kind;
-        this.value = value;
+        this.data = data;
         this.position = position;
         this.parent = parent;
-        this.key = key;
-        this.ordinal = ordinal;
-        this.table = table;
+        this.label = label;
         this.after = 0;
         this.size = 0;
     }
@@ -28,16 +31,52 @@ export class Document {
     // Slot zero supplies null for an omitted nullable field. The root is at one.
     tokens: Token[];
     names: Map<string, uint32>[];
+    texts: string[];
 
     constructor() {
-        this.tokens = [new Token("null", "", 0, 0, "", 0, 0)];
+        this.tokens = [new Token(nullKind, 0, 0, 0, 0)];
+        this.texts = [];
         this.names = [];
     }
 
+    store(this: mut<Document>, text: string): uint32 {
+        const n = this.texts.count;
+        this.texts.add(text);
+        return n;
+    }
+
+    key(i: uint32): string { return this.texts[this.tokens[i].label]; }
+    text(i: uint32): string { return this.texts[this.tokens[i].data]; }
+
     find(i: uint32, key: string): uint32 {
-        const table = this.tokens[i].table;
-        if (!this.names[table].has(key)) return 0;
-        return this.names[table][key];
+        const table = this.tokens[i].data;
+        if (table !== 0) {
+            if (!this.names[table - 1].has(key)) return 0;
+            return this.names[table - 1][key];
+        }
+        let child = i + 1;
+        for (let n: uint32 = 0; n < this.tokens[i].size; n += 1) {
+            if (this.key(child) === key) return child;
+            child = this.tokens[child].after;
+        }
+        return 0;
+    }
+
+    addName(this: mut<Document>, i: uint32, key: string, id: uint32): void {
+        const size = this.tokens[i].size;
+        if (size < 8) return;
+        if (size === 8) {
+            let index = new Map<string, uint32>();
+            let child = i + 1;
+            for (let n: uint32 = 0; n < size; n += 1) {
+                index.set(this.key(child), child);
+                child = this.tokens[child].after;
+            }
+            this.names.add(move(index));
+            this.tokens[i].data = this.names.count;
+        }
+        const table = this.tokens[i].data;
+        this.names[table - 1].set(key, id);
     }
 
     path(i: uint32): string {
@@ -45,8 +84,8 @@ export class Document {
         let p = i;
         while (p > 1) {
             const parent = this.tokens[p].parent;
-            if (this.tokens[parent].kind === "array") parts.add(`[${this.tokens[p].ordinal}]`);
-            else parts.add(field(this.tokens[p].key));
+            if (this.tokens[parent].kind === arrayKind) parts.add(`[${this.tokens[p].label}]`);
+            else parts.add(field(this.key(p)));
             p = parent;
         }
         let out: string[] = ["$"];
@@ -58,8 +97,8 @@ export class Document {
         return new Error(`${this.path(i)} — ${message} at UTF-16 offset ${this.tokens[i].position}`);
     }
 
-    require(i: uint32, kind: string): void {
-        if (this.tokens[i].kind !== kind) throw this.error(i, "expected " + kind);
+    require(i: uint32, kind: uint8, name: string): void {
+        if (this.tokens[i].kind !== kind) throw this.error(i, "expected " + name);
     }
 
     required(i: uint32, key: string): uint32 {
@@ -95,7 +134,7 @@ class Scanner {
     error(why: string): Error {
         let path = this.doc.path(this.parent);
         if (this.hasKey) path += field(this.key);
-        else if (this.parent !== 0 && this.doc.tokens[this.parent].kind === "array") path += `[${this.doc.tokens[this.parent].size}]`;
+        else if (this.parent !== 0 && this.doc.tokens[this.parent].kind === arrayKind) path += `[${this.doc.tokens[this.parent].size}]`;
         return new Error(`${path} at UTF-16 offset ${this.offset} — ${why}`);
     }
 
@@ -155,6 +194,11 @@ class Scanner {
         while (true) {
             const c = this.peek();
             if (c === 34 || c === 92) {
+                if (c === 34 && parts.count === 0) {
+                    const value = this.source.slice(start, this.at);
+                    this.take();
+                    return value;
+                }
                 if (this.at !== start) parts.add(this.source.slice(start, this.at));
                 this.take();
                 if (c === 34) return parts.join("");
@@ -194,34 +238,35 @@ class Scanner {
         this.space();
         const pos = this.offset;
         const c = this.peek();
-        let kind = "number";
-        let value = "";
-        const table = this.doc.names.count;
+        let kind = numberKind;
+        let data: uint32 = 0;
         if (c === 123 || c === 91) {
             if (this.depth === maxDepth) throw this.error(depthMessage);
             this.depth += 1;
             this.take();
-            if (c === 123) {
-                kind = "object";
-                this.doc.names.add(new Map<string, uint32>());
-            } else kind = "array";
+            kind = c === 123 ? objectKind : arrayKind;
         } else if (c === 34) {
-            kind = "string";
-            value = this.text();
+            kind = stringKind;
+            const value = this.text();
+            data = this.doc.store(value);
         } else if (c === 110 || c === 116 || c === 102) {
-            value = c === 110 ? "null" : c === 116 ? "true" : "false";
-            kind = c === 110 ? "null" : "boolean";
+            const value = c === 110 ? "null" : c === 116 ? "true" : "false";
+            kind = c === 110 ? nullKind : booleanKind;
+            if (c === 116) data = 1;
             for (const letter of value) this.expect(letter);
-        } else value = this.number();
+        } else {
+            const value = this.number();
+            data = this.doc.store(value);
+        }
         const id = this.doc.tokens.count;
         const parent = this.parent;
-        const ordinal = this.doc.tokens[parent].size;
+        let label = this.doc.tokens[parent].size;
         if (this.hasKey) {
-            const t = this.doc.tokens[parent].table;
-            this.doc.names[t].set(this.key, id);
+            this.doc.addName(parent, this.key, id);
+            label = this.doc.store(this.key);
         }
         this.doc.tokens[parent].size += 1;
-        this.doc.tokens.add(new Token(kind, value, pos, parent, this.key, ordinal, table));
+        this.doc.tokens.add(new Token(kind, data, pos, parent, label));
         this.key = "";
         this.hasKey = false;
         if (c === 123 || c === 91) this.parent = id;
@@ -233,7 +278,7 @@ class Scanner {
         while (this.parent !== 0) {
             this.space();
             const p = this.parent;
-            const obj = this.doc.tokens[p].kind === "object";
+            const obj = this.doc.tokens[p].kind === objectKind;
             const close: uint32 = obj ? 125 : 93;
             if (this.peek() === close) {
                 this.take();

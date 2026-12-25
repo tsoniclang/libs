@@ -1,5 +1,5 @@
 import { quote } from "./path";
-import { Document } from "./reader";
+import { Document, nullKind, booleanKind, numberKind, stringKind, objectKind, arrayKind } from "./reader";
 import { Writer } from "./writer";
 
 type Program = { text: string, types: TypeReference[] };
@@ -20,9 +20,10 @@ function nullable(t: TypeAst): boolean {
 function stringKey(t: TypeAst): boolean { return is<BasicType>(t) && t.name === "string"; }
 
 function kind(name: string, mode: string): string {
-    const q = quote(name);
-    if (mode === "match") return `if(d.tokens[i].kind!==${q}) return 0;`;
-    return `d.require(i,${q});`;
+    const tag = name === "string" ? stringKind : name === "boolean" ? booleanKind
+        : name === "null" ? nullKind : name === "object" ? objectKind : name === "array" ? arrayKind : numberKind;
+    if (mode === "match") return `if(d.tokens[i].kind!==${tag}) return 0;`;
+    return `d.require(i,${tag},${quote(name)});`;
 }
 
 function scalar(name: string, mode: string): string {
@@ -40,10 +41,10 @@ function scalar(name: string, mode: string): string {
     if (word) {
         if (mode === "match") return test + "return 2;";
         if (name === "null") return test + "return null;";
-        if (name === "string") return test + "return d.tokens[i].value;";
-        return test + 'return d.tokens[i].value==="true";';
+        if (name === "string") return test + "return d.text(i);";
+        return test + 'return d.tokens[i].data!==0;';
     }
-    const number = test + `const n=${name}.parse(d.tokens[i].value);`;
+    const number = test + `const n=${name}.parse(d.text(i));`;
     if (mode === "match") return number + "return n===null?0:2;";
     return number + `if(n===null)throw d.error(i,"expected ${name}");return n;`;
 }
@@ -78,7 +79,7 @@ function dictionary(t: MapType, mode: string, refs: mut<TypeReference[]>): strin
     const k = child(refs, t.key);
     const v = child(refs, t.value);
     if (mode === "write") {
-        if (keyed) return `w.begin("{");let first=true;for(const e of x){w.key(e.key,first);emit<${v}>(w,e.value);w.done();first=false;}w.end("}",first);`;
+        if (keyed) return `w.begin("{");let first=true;for(const e of x){w.key(e.key,quote(e.key)+":",first);emit<${v}>(w,e.value);w.done();first=false;}w.end("}",first);`;
         return `w.begin("[");let n:uint32=0;for(const e of x){w.element(n);w.begin("[");w.element(0);emit<${k}>(w,e.key);w.done();w.element(1);emit<${v}>(w,e.value);w.done();w.end("]",false);w.done();n+=1;}w.end("]",n===0);`;
     }
     let body = kind(keyed ? "object" : "array", mode);
@@ -89,10 +90,10 @@ function dictionary(t: MapType, mode: string, refs: mut<TypeReference[]>): strin
     }
     body += 'let p=i+1;while(p<d.tokens[i].after){';
     if (keyed) {
-        body += mode === "match" ? matchChild(v, "p") : `m.set(d.tokens[p].key,decode<${v}>(d,p));`;
+        body += mode === "match" ? matchChild(v, "p") : `m.set(d.key(p),decode<${v}>(d,p));`;
     } else {
         const bad = mode === "match" ? 'return 0;' : 'throw d.error(p,"expected key and value");';
-        body += `if(d.tokens[p].kind!=="array"||d.tokens[p].size!==2)${bad}const key=p+1;const val=d.tokens[key].after;`;
+        body += `if(d.tokens[p].kind!==${arrayKind}||d.tokens[p].size!==2)${bad}const key=p+1;const val=d.tokens[key].after;`;
         if (mode === "match") body += matchChild(k, "key") + matchChild(v, "val")
             + `const a=decode<${k}>(d,key);if(seen.has(a))return 0;seen.add(a);`;
         else body += `let a=decode<${k}>(d,key);if(m.has(a))throw d.error(key,"duplicate map key");m.set(move(a),decode<${v}>(d,val));`;
@@ -125,7 +126,7 @@ function object(t: RecordType | ClassType, mode: string, refs: mut<TypeReference
         const key = quote(f.name);
         if (mode === "write") {
             const first = refs.count === 1 ? "true" : "false";
-            body += `w.key(${key},${first});emit<${a}>(w,x.${f.name});w.done();`;
+            body += `w.key(${key},${quote(key + ":")},${first});emit<${a}>(w,x.${f.name});w.done();`;
         } else if (mode === "match") {
             body += `const p${a}=d.find(i,${key});if(p${a}!==0)known+=1;` + matchChild(a, "p" + a);
         } else {
@@ -144,7 +145,7 @@ function union(t: UnionType, mode: string, refs: mut<TypeReference[]>): string {
     let body = "";
     if (t.absent) {
         if (mode === "write") body = 'if(x===null){w.put("null");return;}';
-        else body = 'if(d.tokens[i].kind==="null")' + (mode === "match" ? "return 2;" : "return null;");
+        else body = `if(d.tokens[i].kind===${nullKind})` + (mode === "match" ? "return 2;" : "return null;");
     }
     if (t.members.count === 1 && mode !== "write") {
         const a = child(refs, t.members[0]);
