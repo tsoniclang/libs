@@ -147,6 +147,10 @@ same representation may give ambiguous input.
 
 The cases in `test/cases/unions.ts` and `test/cases/nested-unions.ts` cover
 selection at the root and across containers, including ties and failures.
+A record in an outer choice can itself contain a choice of two non-null
+types. A unique match on the inner field selects the record. An inner
+tie gives that record no rank, so the outer choice can fail with no
+matching member.
 
 ## Failures
 
