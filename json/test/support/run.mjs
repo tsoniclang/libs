@@ -4,7 +4,7 @@ import { pathToFileURL } from "node:url";
 import { tmpdir } from "node:os";
 import { spawnSync } from "node:child_process";
 import assert from "node:assert/strict";
-const root = resolve(import.meta.dirname, "..");
+const root = resolve(import.meta.dirname, "../..");
 const cli = process.env.TSONIC_JS;
 const filters = process.argv.slice(2);
 const dir = mkdtempSync(join(tmpdir(), "json-probes-"));
