@@ -1,4 +1,8 @@
-function hex(n: uint32): string { return string.fromCode(n < 10 ? 48 + n : 87 + n) ?? ""; }
+function hex(n: uint32): string {
+    const digit = string.fromCode(n < 10 ? 48 + n : 87 + n);
+    if (digit === null) throw new Error("A JSON escape digit must be ASCII");
+    return digit;
+}
 
 // Copy unchanged spans together. A control character is never emitted literally.
 export function quote(s: string): string {
