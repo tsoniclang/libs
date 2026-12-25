@@ -1,9 +1,14 @@
 {
     "name": "@tsonic/json",
-    "version": "0.0.0",
+    "version": "0.1.0",
     "license": "MIT",
     "description": "Read and write JSON with Tsonic types.",
-    "private": true,
+    "repository": {
+        "type": "git",
+        "url": "git+https://github.com/tsoniclang/libs.git",
+        "directory": "json"
+    },
+    "publishConfig": { "access": "public" },
     "type": "module",
     "files": ["src", "tsonic.json"],
     "scripts": { "test": "node test/run.mjs" }
