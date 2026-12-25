@@ -20,7 +20,7 @@ source, its manifest, package metadata and README.
 | src/index.ts | The public functions below |
 | src/reader.ts | Syntax, document tokens, lookup, positions and input paths |
 | src/generate.ts | Typed readers, union selection and typed writers |
-| src/writer.ts | Output fragments, indentation and output paths |
+| src/writer.ts | Output text, indentation and output paths |
 | src/path.ts | String quoting, field names in paths and the path depth limit |
 | test/support/structure.mjs | Compare the module map, public boundary, import order, inventories and limits with the checkout |
 | test/support/run.mjs | Build and run independent clients in test/cases and check diagnostics in test/refused |
@@ -67,7 +67,10 @@ the declared public files and all file lists before running the clients.
 At compile time, inspect one level of `ast<T>()` for each closed type. Use
 `code` with a typed arrow and the ordered child type references. Child calls
 use the same generic functions. A recursive class containing a list of itself
-therefore reuses its closed instance. Quote field names in generated literals.
+therefore reuses its closed instance. Quote field names in
+generated literals. For known fields generate the quoted name and colon
+at compile time. Dynamic map keys
+use the same quoting operation at run time.
 The input document never contributes program text.
 
 ### Generator cases
@@ -110,15 +113,25 @@ containers even inside ignored fields. The writer uses the length of its
 path when starting a container. A scalar at depth 1,000 is valid.
 The same check covers a map encoded as an array of pairs.
 
-Each object indexes its decoded names once. Token zero stands for
-an omitted nullable field. The root is token one. Skip a validated subtree by
+For an object of at most eight members, walk its immediate child
+tokens by their subtree end to find names and detect duplicates. The ninth
+member creates an index of the decoded names including the earlier eight.
+Each token stores a numeric kind. For strings and numbers the payload
+is an index into the document's text list. For a Boolean it is zero or one.
+For an object the payload is one plus its index in the table list, or zero
+for a small object. Null and arrays have no payload. Each child's label
+is its array index or the index of its decoded name in the text list.
+The generator uses the scanner's kind constants when emitting tests.
+Token zero stands for an omitted nullable field. The root is token one. Skip a validated subtree by
 its end index. Typed readers borrow the document.
 
 Reject malformed numbers, invalid escapes, unpaired surrogates, duplicate
 decoded names and trailing input even in documents with ignored fields.
+Read unescaped text with a single slice. For unescaped output, surround
+the original string with quotation marks. Only escapes need fragments.
 The quoting pass stops when the scalar and its next position are absent.
-The writer collects fragments, tracks its current path, builds its indentation
-unit on demand and joins once. Render paths only on error. Read path
+The writer appends to one string, tracks its current path and builds
+its indentation unit on demand. Render paths only on error. Read path
 segments in reverse index order without popping them. Decode a high
 surrogate only with a following low surrogate. The scalar conversion
 rejects a lone low surrogate. A truncated escape reports the offset at
@@ -200,10 +213,39 @@ one level above the package's parent.
 
 | Client | Required observation |
 | --- | --- |
-| `test/cases/syntax.ts` | Truncated escapes, both surrogate errors, hexadecimal digits of both cases, escaped controls, embedded NUL and rejection of invalid UTF-8 at string construction |
+| `test/cases/syntax.ts` | Truncated escapes, both surrogate errors, hexadecimal digits of both cases, escaped controls, supplementary characters at escape and text boundaries, embedded NUL and rejection of invalid UTF-8 at string construction |
 | `test/cases/numbers.ts` | Every integer width and its limits, signed zero, exponent overflow, largest decimal exponent, minimum subnormal and a 17-digit round trip |
 | `test/cases/depth.ts` | At depths 1,000, 1,001 and 100,000, read and write a chain of objects with child lists and check the path of the first rejected container |
 | `test/cases/unions.ts` | First, middle and final alternatives on both input and output, malformed map pairs and nested kind mismatches |
 | `test/cases/paths.ts` | Empty and quoted names, nested indices, the first nonfinite value, UTF-16 offsets after a supplementary character, and a failed constructor at its own path |
-| `test/cases/objects.ts` | Empty class and map output, indentation of a map with key and value pairs, a borrowed input after both writer calls, and selection by a nullable nested field |
+| `test/cases/objects.ts` | Empty class and map output, indentation of a map with key and value pairs, a borrowed input after both writer calls, selection by a nullable nested field, lookup and duplicate detection on either side of the ninth member |
 | `test/refused/set.ts`, `test/refused/set.txt` | A set has no type description, so the compiler reports AST02 |
+
+## Measurements on 2026-12-26
+
+The input was a 50,000,001-byte array of two million identical
+`{"id":1234,"name":"abc"}` records. The typed calls read and wrote an
+array of records with a `uint32` and a `string` field. The handwritten Mojo
+control accepted only this shape and unescaped names. Each run compared
+the written string with the input.
+
+The machine ran Linux x86-64 on an AMD Ryzen 9 5900X. The runs used
+Node 26.13.1, the JavaScript target 0.3.0 and Mojo 1.3.0 with the
+optimized build of target revision `7692c33`. The table gives the best
+time for each operation in five separate processes. Input construction
+and result checks took place outside the timed intervals. The memory
+column gives the range of peak resident sizes for the entire process.
+
+| Implementation | Read (ms) | Write (ms) | Peak (KiB) |
+| --- | ---: | ---: | ---: |
+| JavaScript target, Position | 2742.6 | 914.1 | 1350436–1478208 |
+| JavaScript target, UTF-8 byte offsets | 2972.5 | 1173.0 | 1563912–1676288 |
+| Mojo target, Position | 1396.1 | 186.4 | 583416–583920 |
+| Mojo target, UTF-8 byte offsets | 950.6 | 169.5 | 526704–527500 |
+| Node JSON.parse and JSON.stringify | 380.2 | 120.0 | 372252–373528 |
+| Handwritten Mojo | 73.3 | 86.5 | 211600–211880 |
+
+The library uses `Position` on both targets. The byte-offset experiment
+kept the UTF-8 bytes of the whole input and decoded numbers and unescaped
+strings when requested by the typed reader. Both versions used the same
+writer.
