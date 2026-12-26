@@ -133,9 +133,13 @@ character therefore gives 134. In Mojo it gives 136. Advance the cursor
 once per scalar, including on a malformed escape. The scanner is the only
 owner of the cursor. `part(text, from, to)` copies or borrows the original
 substring for a complete number or unescaped run. Only the returned
-string can outlive the call. Both operations use scalar boundaries of the
+string can outlive the call. `plainEnd(text, from)` advances over ASCII
+other than controls below 32, a quote or a backslash. It stops at the
+first other unit or the end, so both cursor counts increase by the same
+amount. The writer uses the same operation to check ordinary ASCII
+strings. All three operations use scalar boundaries of the
 same immutable string, run on any thread, have no callbacks and cannot
-fail under those conditions. Neither operation interprets JSON. The
+fail under those conditions. None of these operations parses a value. The
 native reads make parsing a runtime operation. Type-directed generation
 still takes place at compile time.
 
@@ -162,9 +166,9 @@ its end index. Typed readers borrow the document.
 Reject malformed numbers, invalid escapes, unpaired surrogates, duplicate
 decoded names and trailing input even in documents with ignored fields.
 Read unescaped text with a single slice. For unescaped output, surround
-the original string with quotation marks. Only escapes need fragments.
-Check ordinary output text by iterating scalar codes. Only a string with
-an escape needs positions to slice it. The writer appends to one string
+the original string with quotation marks. Append escaped runs to the output string in order. Check other output
+text by iterating scalar codes. Only a string with an escape needs
+positions to slice it. The writer appends to one string
 and builds its indentation unit on demand. A field or index is pending
 until a container opens. Push only container labels, then pop at the
 closing delimiter. Render the open labels and pending leaf only on error.
