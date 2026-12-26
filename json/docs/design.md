@@ -279,6 +279,19 @@ and exact serialized text. A successful comparison covers this input
 shape only. Duplicate rejection and number spelling remain independent
 correctness requirements.
 
+The JavaScript limits for `parseClass` and `parseList` are 3.0 times
+the handwritten time. The handwritten client uses the native
+`JSON.parse` and loses duplicate names and the original number spelling.
+The typed reader validates the entire document, rejects duplicate
+decoded names and noninteger spellings of integers, and records UTF-16
+positions before constructing the first value. The JavaScript
+`writeList` limit is 1.5. The typed writer maintains the nesting depth,
+error path and field order for each element while the handwritten client
+serializes this known shape in one native `JSON.stringify` call.
+The Mojo `parseClass` limit is 1.5. It includes the same full validation
+and diagnostic positions when the handwritten json-c call reads only the
+two expected fields. These limits leave all result checks in force.
+
 ## Measurements on 2026-12-26
 
 The input was a 50,000,001-byte array of two million identical
