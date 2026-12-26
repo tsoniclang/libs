@@ -1,4 +1,5 @@
-import { depthMessage, field, maxDepth } from "./path";
+import { depthMessage, field, maxDepth, quote } from "./path";
+import { unit, plainEnd } from "./units";
 
 export class Writer {
     out: string;
@@ -29,6 +30,12 @@ export class Writer {
         this.put(opening);
     }
 
+    quoted(s: string): string {
+        const end = unsafe(() => plainEnd(s, 0));
+        if (unsafe(() => unit(s, end)) === 128) return '"' + s + '"';
+        return quote(s);
+    }
+
     put(this: mut<Writer>, s: string): void { this.out += s; }
     number(this: mut<Writer>, s: string): void {
         if (s === "NaN" || s === "-Infinity" || s === "Infinity") throw this.error("nonfinite number");
@@ -52,8 +59,14 @@ export class Writer {
     }
 
     leaf(this: mut<Writer>, label: string, first: boolean, text: string): void {
-        this.label(label, first);
-        this.put(text);
+        if (this.indent === 0) {
+            if (!first) this.out += ",";
+            this.out += label;
+            this.out += text;
+        } else {
+            this.label(label, first);
+            this.put(text);
+        }
     }
 
     private label(this: mut<Writer>, label: string, first: boolean): void {

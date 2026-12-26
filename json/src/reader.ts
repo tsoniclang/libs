@@ -1,4 +1,4 @@
-import { unit, part } from "./units";
+import { unit, part, plainEnd } from "./units";
 import { depthMessage, field, maxDepth } from "./path";
 
 export const nullKind: uint32 = 0;
@@ -204,22 +204,21 @@ class Scanner {
     }
     text(this: mut<Scanner>): string {
         this.expect(34);
-        let parts: string[] = [];
+        let value = "";
         let start = this.at;
         while (true) {
+            const end = unsafe(() => plainEnd(this.source, this.at));
+            this.offset += end - this.at;
+            this.at = end;
+            this.current = unsafe(() => unit(this.source, end));
             const c = this.current;
             if (c === 34 || c === 92) {
-                if (c === 34 && parts.count === 0) {
-                    const value = unsafe(() => part(this.source, start, this.at));
-                    this.take();
-                    return value;
-                }
-                if (this.at !== start) parts.add(unsafe(() => part(this.source, start, this.at)));
+                if (end !== start) value += unsafe(() => part(this.source, start, end));
                 this.take();
-                if (c === 34) return parts.join("");
+                if (c === 34) return value;
                 const ch = string.fromCode(this.escape());
                 if (ch === null) throw this.error("unpaired low surrogate");
-                parts.add(ch);
+                value += ch;
                 start = this.at;
             } else {
                 if (c < 32) throw this.error("unescaped control");
@@ -229,7 +228,15 @@ class Scanner {
     }
     digits(this: mut<Scanner>): void {
         if (!digit(this.current)) throw this.error("expected digit");
-        while (digit(this.current)) this.take();
+        let i = this.at + 1;
+        let c = unsafe(() => unit(this.source, i));
+        while (digit(c)) {
+            i += 1;
+            c = unsafe(() => unit(this.source, i));
+        }
+        this.offset += i - this.at;
+        this.at = i;
+        this.current = c;
     }
     number(this: mut<Scanner>): string {
         const start = this.at;

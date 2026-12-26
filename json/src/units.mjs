@@ -8,3 +8,12 @@ export function unit(text, offset) {
 export function part(text, start, end) {
     return text.slice(start, end);
 }
+
+export function plainEnd(text, offset) {
+    while (offset < text.length) {
+        const c = text.charCodeAt(offset);
+        if (c < 32 || c > 127 || c === 34 || c === 92) break;
+        offset++;
+    }
+    return offset;
+}

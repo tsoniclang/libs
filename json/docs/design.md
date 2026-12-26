@@ -266,7 +266,8 @@ one level above the package's parent.
 ## Paired measurements
 
 Run the [paired measurements](https://github.com/tsoniclang/node-js/blob/main/docs/design.md#paired-measurements)
-on one core. Require identical results before comparing times. Keep
+on one core. Require identical results. Compare the best of 15 paired
+measurements on each side under the [shared limits](https://github.com/tsoniclang/tsonic/blob/main/spec/current/lld/12-cases.md#cost-on-each-target). Keep
 measurements separate from declaration coverage and ordinary tests.
 
 Time class parsing, class writing, list parsing and list writing

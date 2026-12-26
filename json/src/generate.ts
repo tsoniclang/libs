@@ -29,7 +29,7 @@ function kind(name: string, mode: string): string {
 // A scalar that cannot fail needs neither a path entry nor a recursive writer.
 function simple(name: string, value: string): string {
     if (name === "null") return '"null"';
-    if (name === "string") return "quote(" + value + ")";
+    if (name === "string") return "w.quoted(" + value + ")";
     if (name === "boolean") return value + '?"true":"false"';
     if (name === "int8" || name === "uint8" || name === "int16" || name === "uint16"
         || name === "int32" || name === "uint32" || name === "int64" || name === "uint64") {
@@ -78,7 +78,7 @@ function sequence(t: ListType | ArrayType, mode: string, refs: mut<TypeReference
     body += "let p=i+1;";
     if (mode === "match") return body + "let matched=2;while(p<d.after[i]){"
         + matchChild(element, "p") + "p=d.after[p];}return matched;";
-    if (is<ListType>(t)) return body + `let a:${element}[]=[];while(p<d.after[i]){a.add(decode<${element}>(d,p));p=d.after[p];}return move(a);`;
+    if (is<ListType>(t)) return body + `let a:${element}[]=[];a.reserve(d.sizes[i]);while(p<d.after[i]){a.add(decode<${element}>(d,p));p=d.after[p];}return move(a);`;
     let values: string[] = [];
     for (let k: uint32 = 0; k < t.length; k += 1) {
         body += `const v${k}=decode<${element}>(d,p);p=d.after[p];`;

@@ -16,7 +16,7 @@ export function quote(s: string): string {
 }
 
 function escaped(s: string): string {
-    let pieces: string[] = ['"'];
+    let text = '"';
     let from = s.start;
     let at = from;
     while (true) {
@@ -24,22 +24,21 @@ function escaped(s: string): string {
         const next = at.next();
         if (c === null || next === null) break;
         if (c < 32 || c === 34 || c === 92) {
-            if (from !== at) pieces.add(s.slice(from, at));
-            if (c === 34) pieces.add('\\"');
-            else if (c === 92) pieces.add('\\\\');
-            else if (c === 10) pieces.add('\\n');
-            else if (c === 13) pieces.add('\\r');
-            else if (c === 9) pieces.add('\\t');
-            else if (c === 8) pieces.add('\\b');
-            else if (c === 12) pieces.add('\\f');
-            else pieces.add('\\u00' + hex(c / 16) + hex(c % 16));
+            if (from !== at) text += s.slice(from, at);
+            if (c === 34) text += '\\"';
+            else if (c === 92) text += '\\\\';
+            else if (c === 10) text += '\\n';
+            else if (c === 13) text += '\\r';
+            else if (c === 9) text += '\\t';
+            else if (c === 8) text += '\\b';
+            else if (c === 12) text += '\\f';
+            else text += '\\u00' + hex(c / 16) + hex(c % 16);
             from = next;
         }
         at = next;
     }
-    if (from !== at) pieces.add(s.slice(from, at));
-    pieces.add('"');
-    return pieces.join("");
+    if (from !== at) text += s.slice(from, at);
+    return text + '"';
 }
 
 export function field(name: string): string {
