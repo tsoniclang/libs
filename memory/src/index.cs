@@ -16,10 +16,15 @@ public static unsafe class index
         catch (OutOfMemoryException) { throw new InvalidOperationException("Cannot allocate the list"); }
     }
 
-    public static (nint, uint) arrayMemory<T>(uint count, byte kind, uint extent) where T : unmanaged
+    public static R arrayMemory<T,R>(uint count, byte kind, uint extent) where T : unmanaged where R : unmanaged
     {
         if (count != extent) throw new InvalidOperationException("Inconsistent array extent");
-        try { return Reserve<T>(count); }
+        if (typeof(R) != typeof((nint, uint))) return default;
+        try
+        {
+            var block = Reserve<T>(count);
+            return System.Runtime.CompilerServices.Unsafe.BitCast<(nint, uint), R>(block);
+        }
         catch (OutOfMemoryException error)
         {
             Environment.FailFast("Tsonic storage exhausted", error);

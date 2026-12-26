@@ -57,7 +57,9 @@ checks every result. Other Mojo memory pairs retain the 1.1 limit.
 
 ## C# storage
 
-The memory.csproj provider in src/index.cs transfers a native address and
+The memory.csproj provider in src/index.cs returns fixed arrays through 4096 bytes as the generated inline value.
+Default initialization leaves descriptor slots empty. Lists and larger
+fixed arrays transfer a native address and
 unsigned element count. Empty storage has address zero. The caller adopts
 the result and frees it with NativeMemory.Free. Even an unmanaged type may
 contain counted descriptors. NativeMemory.AllocZeroed gives them empty

@@ -1,62 +1,72 @@
 using System;
 using System.Numerics;
 using System.Runtime.Intrinsics;
-using Buffer = (nint Address, uint Count);
 
 public static unsafe class whole
 {
-    public static Buffer intersection<T>(Buffer a, Buffer b, uint count) where T : unmanaged, IBinaryInteger<T>
+    public static R intersection<T,A,B,R>(A a, B b, uint count) where T : unmanaged, IBinaryInteger<T>
+        where A : unmanaged where B : unmanaged where R : unmanaged
     {
-        var result = vector.Reserve<T>(count);
+        R value = default;
+        var result = vector.Output<T,R>(&value, count);
+        var xData = vector.Data<T,A>(&a);
+        var yData = vector.Data<T,B>(&b);
         uint i = 0;
         if (Vector128.IsHardwareAccelerated && Vector128<T>.IsSupported)
         {
             uint width = (uint)Vector128<T>.Count;
             for (; count - i >= width; i += width)
             {
-                var left = Vector128.Load((T*)a.Address + i);
-                var right = Vector128.Load((T*)b.Address + i);
+                var left = Vector128.Load(xData + i);
+                var right = Vector128.Load(yData + i);
                 (left & right).Store(result + i);
             }
         }
-        for (; i < count; ++i) result[i] = ((T*)a.Address)[i] & ((T*)b.Address)[i];
-        return ((nint)result, count);
+        for (; i < count; ++i) result[i] = xData[i] & yData[i];
+        return value;
     }
 
-    public static Buffer leftShift<T>(Buffer a, uint distance, uint count) where T : unmanaged, IBinaryInteger<T>
+    public static R leftShift<T,A,R>(A a, uint distance, uint count) where T : unmanaged, IBinaryInteger<T>
+        where A : unmanaged where R : unmanaged
     {
-        var result = vector.Reserve<T>(count);
+        R value = default;
+        var result = vector.Output<T,R>(&value, count);
+        var xData = vector.Data<T,A>(&a);
         uint i = 0;
         if (Vector128.IsHardwareAccelerated && Vector128<T>.IsSupported)
         {
             uint width = (uint)Vector128<T>.Count;
             for (; count - i >= width; i += width)
-                (Vector128.Load((T*)a.Address + i) << (int)distance).Store(result + i);
+                (Vector128.Load(xData + i) << (int)distance).Store(result + i);
         }
-        for (; i < count; ++i) result[i] = ((T*)a.Address)[i] << (int)distance;
-        return ((nint)result, count);
+        for (; i < count; ++i) result[i] = xData[i] << (int)distance;
+        return value;
     }
 
-    public static Buffer limitedSum<T>(Buffer a, Buffer b, byte kind, uint count) where T : unmanaged, IBinaryInteger<T>
+    public static R limitedSum<T,A,B,R>(A a, B b, byte kind, uint count) where T : unmanaged, IBinaryInteger<T>
+        where A : unmanaged where B : unmanaged where R : unmanaged
     {
-        var result = vector.Reserve<T>(count);
+        R value = default;
+        var result = vector.Output<T,R>(&value, count);
+        var xData = vector.Data<T,A>(&a);
+        var yData = vector.Data<T,B>(&b);
         uint i = 0;
         if (Vector128.IsHardwareAccelerated && Vector128<T>.IsSupported)
         {
             uint width = (uint)Vector128<T>.Count;
             for (; count - i >= width; i += width)
             {
-                var left = Vector128.Load((T*)a.Address + i);
-                var right = Vector128.Load((T*)b.Address + i);
+                var left = Vector128.Load(xData + i);
+                var right = Vector128.Load(yData + i);
                 Vector128.AddSaturate(left, right).Store(result + i);
             }
         }
         for (; i < count; ++i)
         {
-            var x = Int128.CreateChecked(((T*)a.Address)[i]);
-            var y = Int128.CreateChecked(((T*)b.Address)[i]);
+            var x = Int128.CreateChecked(xData[i]);
+            var y = Int128.CreateChecked(yData[i]);
             result[i] = T.CreateSaturating(x + y);
         }
-        return ((nint)result, count);
+        return value;
     }
 }

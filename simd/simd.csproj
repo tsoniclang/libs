@@ -14,9 +14,10 @@
   <PropertyGroup Condition="'$(Probe)' == 'true'">
     <OutputType>Exe</OutputType>
     <PublishAot>true</PublishAot>
+    <DefineConstants>$(DefineConstants);PROBE</DefineConstants>
   </PropertyGroup>
   <ItemGroup>
-    <Compile Include="test/native/Probe.cs" Condition="'$(Probe)' == 'true'" />
+    <Compile Include="test/native/*.cs" Condition="'$(Probe)' == 'true'" />
     <Compile Include="src/**/*.cs" />
   </ItemGroup>
 </Project>

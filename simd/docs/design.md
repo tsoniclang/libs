@@ -124,15 +124,25 @@ a vector as a buffer element.
 
 ## C# CPU vectors
 
-The simd.csproj provider accepts the generated inline storage type and
-the logical count separately. Empty vectors have no data. Above 512
-elements the compiler uses a counted native block. The first eight bytes
-hold the count of physical claims. Elements follow at scalar alignment.
-Copy adds a claim, Take transfers it, Set replaces it and End releases it.
-Returned arrays transfer their allocation to the caller.
+The provider in simd.csproj uses the fixed-array convention of C# design
+part 10. Every fixed input and result has its own storage type argument,
+in order, after the ordinary type arguments. An array of at most 4096
+physical bytes crosses by value. Zero lanes use the empty marker.
+A larger array crosses as an address and count. Inputs are borrowed and
+the caller owns returned blocks. The limit applies separately to values,
+indices and masks. Slices always pass an address and count.
 
-Vector128 handles complete supported blocks. The remaining elements use
-single values without reading beyond the input. Multiply-add performs two
+Packed stores the inline value directly. A wider Packed copies a borrowed
+block into immutable storage with an eight-byte claim count before the
+elements. Copy adds a claim, Take transfers it, Set replaces it and End
+releases it. Only the last claim frees the block.
+
+Supported 16-, 32- and 64-byte arithmetic uses the corresponding .NET vector.
+Comparisons return one byte per lane, either zero or one. Selection accepts
+any nonzero byte. For four, eight and sixteen 32-bit lanes and four 64-bit
+lanes the provider packs and expands these masks with vector instructions.
+For other widths and supported types, Vector128 handles complete blocks.
+The remaining elements use single values without reading beyond the input. Multiply-add performs two
 operations. Ordered addition starts at typed zero and visits each element
 in index order, wrapping at the integer width or rounding at each floating
 step. Half uses System.Half. The shared source performs bfloat16 arithmetic.
@@ -143,11 +153,39 @@ Whole-number saturation uses AddSaturate and a widened Int128 scalar tail.
 The probe in test/native/Probe.cs checks empty, inline and counted storage,
 wraparound, comparison masks, gathers, inactive addresses, saturation and
 ordered addition. It times a 65,536-element float sum against a direct
-left fold over native storage.
+left fold over native storage. Speed.cs checks multiply then add, comparison
+then selection, and load then store over 4096 elements against Vector128.
+It runs 512 passes per timing for float32 with 4, 8 and 16 lanes and
+float64 with 4 lanes. An allocation in the measured loop fails the probe.
+Counters cover managed bytes on the calling thread and both native
+allocation sites in the provider.
 
 Run the native probe from the package directory with
 `dotnet publish simd.csproj -c Release -p:Probe=true -o .temp/probe`
 and execute `.temp/probe/simd`. The normal build includes only the provider.
-The probe checks results and prints provider and direct C# ticks for
-15 alternating pairs after warmup. Divide the two minima. The limit is 1.10.
-This measures the native entry, excluding compiler adapters.
+The probe checks results and reports the best provider and direct times
+from 15 alternating pairs after warmup. It uses the native calls with the
+generated storage shapes and excludes compiler adapters.
+
+### C# mask cost
+
+These are provider time divided by direct Vector128 time with .NET 11
+NativeAOT on Linux x64. The target is 1.10. Up to 1.50 requires a reason.
+
+| Element and lanes | Multiply then add | Less then choose | Load then store |
+| --- | ---: | ---: | ---: |
+| float32 × 4 | 1.324 | 3.272 | 0.997 |
+| float32 × 8 | 0.753 | 3.137 | 1.075 |
+| float32 × 16 | 0.595 | 2.722 | 0.923 |
+| float64 × 4 | 0.762 | 3.536 | 1.168 |
+
+No timed loop allocated. The four-lane float32 multiply-add spills its
+result to the stack and reloads it before the store. The four-lane float64
+copy does the same for both 128-bit halves of the inline value.
+
+Comparison followed by selection exceeds the limit at every width.
+The direct loop keeps a full-width comparison mask in a register.
+The provider must produce zero or one in each public mask byte and
+accept any nonzero byte on input. It packs the comparison, tests the
+bytes and expands them to select lanes. NativeAOT also copies operands,
+mask bytes and the inline result through the stack.

@@ -19,9 +19,12 @@ static unsafe class Probe
         return expected;
     }
 
+    [System.Runtime.CompilerServices.InlineArray(3)] struct Three { Half first; }
+    struct Empty { }
+
     static void Main()
     {
-        if (index.listMemory<byte>(0, 1) != (0, 0) || index.arrayMemory<int>(0, 0, 0) != (0, 0))
+        if (index.listMemory<byte>(0, 1) != (0, 0))
             throw new Exception();
         var (data, count) = index.listMemory<nint>(32, 0);
         try
@@ -31,15 +34,14 @@ static unsafe class Probe
                 if (slot != 0) throw new Exception("Descriptor was not empty");
         }
         finally { NativeMemory.Free((void*)data); }
-        var (fixedData, length) = index.arrayMemory<Half>(3, 2, 3);
-        try
-        {
-            var items = new Span<Half>((void*)fixedData, (int)length);
-            items.Fill((Half)7);
-            if (items[2] != (Half)7) throw new Exception();
-        }
-        finally { NativeMemory.Free((void*)fixedData); }
-        try { index.arrayMemory<int>(1, 0, 2); throw new Exception(); }
+        _ = index.arrayMemory<int, Empty>(0, 0, 0);
+        var small = index.arrayMemory<Half, Three>(3, 2, 3);
+        ((Span<Half>)small).Fill((Half)7);
+        if (small[2] != (Half)7) throw new Exception();
+        var (fixedData, length) = index.arrayMemory<int,(nint,uint)>(1025, 0, 1025);
+        if (length != 1025 || fixedData == 0) throw new Exception();
+        NativeMemory.Free((void*)fixedData);
+        try { index.arrayMemory<int, Empty>(1, 0, 2); throw new Exception(); }
         catch (InvalidOperationException) { }
         Measure(16);
     }
