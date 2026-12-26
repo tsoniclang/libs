@@ -30,6 +30,13 @@ The private native operations are as follows.
 | `freeBlock` | Return a block to the heap, skipping a sentinel. |
 | `copyPrefix` | Copy initialized elements between nonoverlapping blocks. |
 | `view` | Form a read-only slice of the initialized prefix with the lifetime of the owner's address field. |
+| `edit` | Form the mutable suffix after `slice(start)` checks the start. The mutable address field supplies its lifetime. |
+
+The no-argument `slice()` reads. The mutable overload takes a start, with
+zero for the full view. `pop()` reads one element and reduces the count,
+or returns null for an empty list. `clear()` sets the count to zero.
+Neither returns storage to the allocator. An empty owner holds a dangling
+sentinel until its first reservation. No heap allocation occurs for zero.
 
 The heap is safe to use from any thread. Only the size check can raise a
 recoverable error. Other operations need only the caller's live allocation
