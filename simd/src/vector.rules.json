@@ -5,5 +5,13 @@
     "Packed.plus": {"device": true, "deviceRole": "uniform", "fails": false, "reenters": false, "thread": "any", "requires": "nothing", "receiver": {}, "inputs": [{}]},
     "Packed.minus": {"device": true, "deviceRole": "uniform", "fails": false, "reenters": false, "thread": "any", "requires": "nothing", "receiver": {}, "inputs": [{}]},
     "Packed.times": {"device": true, "deviceRole": "uniform", "fails": false, "reenters": false, "thread": "any", "requires": "nothing", "receiver": {}, "inputs": [{}]},
-    "typedLane": {"device": true, "types": [{"takes": "any"}, {"takes": "any"}], "deviceRole": "uniform", "fails": false, "reenters": false, "thread": "any", "requires": "nothing", "inputs": [{}, {}]}
+    "typedLane": {"device": true, "types": [{"takes": "any"}, {"takes": "any"}], "deviceRole": "uniform", "fails": false, "reenters": false, "thread": "any", "requires": "nothing", "inputs": [{}, {}]},
+    "Packed.multiplyAdd": {"device": true, "deviceRole": "uniform", "fails": false, "reenters": false, "thread": "any", "requires": "nothing", "receiver": {}, "inputs": [{}, {}]},
+    "Packed.less": {"device": true, "deviceRole": "uniform", "fails": false, "reenters": false, "thread": "any", "requires": "nothing", "receiver": {}, "inputs": [{}]},
+    "Packed.equal": {"device": true, "deviceRole": "uniform", "fails": false, "reenters": false, "thread": "any", "requires": "nothing", "receiver": {}, "inputs": [{}]},
+    "Packed.choose": {"device": true, "deviceRole": "uniform", "fails": false, "reenters": false, "thread": "any", "requires": "nothing", "receiver": {}, "inputs": [{"escapes": "no"}, {}]},
+    "Packed.store": {"fails": false, "reenters": false, "thread": "any", "requires": {"text": "The start lies in the slice or at its end and all N lanes fit in the remaining count."}, "receiver": {}, "inputs": [{"escapes": "no", "writes": ["contents", "none"]}, {}]},
+    "loaded": {"types": [{"takes": "any"}], "fails": false, "reenters": false, "thread": "any", "requires": {"text": "The start lies in the slice or at its end and all N lanes fit in the remaining count."}, "inputs": [{"escapes": "no"}, {}, {}, {}]},
+    "Vector.loadAt": {"requires": {"text": "The start lies in the slice or at its end and all N lanes fit in the remaining count."}},
+    "Vector.storeAt": {"requires": {"text": "The start lies in the slice or at its end and all N lanes fit in the remaining count."}}
 }

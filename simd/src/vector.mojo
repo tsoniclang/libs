@@ -1,3 +1,5 @@
+from std.math import fma
+from std.memory import unsafe_memcpy
 from tsonic_runtime.number import numeric_type
 
 
@@ -9,14 +11,30 @@ def _width(n: Int) -> Int:
 
 
 def _operation[D: DType, width: SIMDLength, //, op: StaticString](
-    left: SIMD[D, width], right: SIMD[D, width]
+    left: SIMD[D, width], right: SIMD[D, width], addend: SIMD[D, width]
 ) -> SIMD[D, width]:
     comptime if op == "plus":
         return left + right
     elif op == "minus":
         return left - right
+    elif op == "multiplyAdd":
+        comptime if D.is_floating_point():
+            return fma(left, right, addend)
+        else:
+            return left * right + addend
     else:
         return left * right
+
+
+@inline(.always)
+def loaded[T: TrivialRegisterPassable, N: Int](
+    values: Span[T, _], start: UInt32, count: UInt32, kind: UInt8
+) -> Array[T, N]:
+    comptime S = Scalar[numeric_type[T]()]
+    var result = Array[T, N](fill=rebind[T](S(0)))
+    comptime if N > 0:
+        unsafe_memcpy(dest=Pointer(to=result).unsafe_bitcast[T](), src=values.unsafe_ptr().unsafe_offset(Int(start)), count=N)
+    return result^
 
 
 struct Packed[T: TrivialRegisterPassable, N: Int](ImplicitlyCopyable):
@@ -32,30 +50,87 @@ struct Packed[T: TrivialRegisterPassable, N: Int](ImplicitlyCopyable):
         return self._data.copy()
 
     @inline(.always)
-    def _pair[op: StaticString](self, other: Self) -> Array[Self.T, Self.N]:
+    def store(self, values: MutSpan[Self.T, _], start: UInt32):
+        comptime if Self.N > 0:
+            var data = Pointer(to=self._data).unsafe_bitcast[Self.T]()
+            unsafe_memcpy(dest=values.unsafe_ptr().unsafe_offset(Int(start)), src=data, count=Self.N)
+
+    @inline(.always)
+    def _pair[op: StaticString](self, other: Self, addend: Self) -> Array[Self.T, Self.N]:
         comptime dtype = numeric_type[Self.T]()
         comptime S = Scalar[dtype]
         comptime width = _width(Self.N)
         var result = self._data.copy()
         var a = Pointer(to=self._data).unsafe_bitcast[S]()
         var b = Pointer(to=other._data).unsafe_bitcast[S]()
+        var z = Pointer(to=addend._data).unsafe_bitcast[S]()
         var c = Pointer(to=result).unsafe_bitcast[S]()
         for i in range(0, Self.N - width + 1, width):
             var x = a.unsafe_load[width=width](i)
             var y = b.unsafe_load[width=width](i)
-            c.unsafe_store[width=width](i, _operation[op](x, y))
+            c.unsafe_store[width=width](i, _operation[op](x, y, z.unsafe_load[width=width](i)))
         for i in range(Self.N - Self.N % width, Self.N):
-            c[unsafe_offset=i] = _operation[op](a[unsafe_offset=i], b[unsafe_offset=i])
+            c[unsafe_offset=i] = _operation[op](a[unsafe_offset=i], b[unsafe_offset=i], z[unsafe_offset=i])
         return result^
 
     def plus(self, other: Self) -> Array[Self.T, Self.N]:
-        return self._pair["plus"](other)
+        return self._pair["plus"](other, self)
 
     def minus(self, other: Self) -> Array[Self.T, Self.N]:
-        return self._pair["minus"](other)
+        return self._pair["minus"](other, self)
 
     def times(self, other: Self) -> Array[Self.T, Self.N]:
-        return self._pair["times"](other)
+        return self._pair["times"](other, self)
+
+    def multiplyAdd(self, multiplier: Self, addend: Self) -> Array[Self.T, Self.N]:
+        return self._pair["multiplyAdd"](multiplier, addend)
+
+    @inline(.always)
+    def _compare[equal: Bool](self, other: Self) -> Array[UInt8, Self.N]:
+        comptime S = Scalar[numeric_type[Self.T]()]
+        comptime width = _width(Self.N)
+        var result = Array[UInt8, Self.N](fill=0)
+        var a = Pointer(to=self._data).unsafe_bitcast[S]()
+        var b = Pointer(to=other._data).unsafe_bitcast[S]()
+        var c = Pointer(to=result).unsafe_bitcast[UInt8]()
+        for i in range(0, Self.N - width + 1, width):
+            var x = a.unsafe_load[width=width](i)
+            var y = b.unsafe_load[width=width](i)
+            comptime if equal:
+                c.unsafe_store[width=width](i, x.eq(y).cast[DType.uint8]())
+            else:
+                c.unsafe_store[width=width](i, x.lt(y).cast[DType.uint8]())
+        for i in range(Self.N - Self.N % width, Self.N):
+            comptime if equal:
+                c[unsafe_offset=i] = UInt8(a[unsafe_offset=i] == b[unsafe_offset=i])
+            else:
+                c[unsafe_offset=i] = UInt8(a[unsafe_offset=i] < b[unsafe_offset=i])
+        return result^
+
+    def less(self, other: Self) -> Array[UInt8, Self.N]:
+        return self._compare[False](other)
+
+    def equal(self, other: Self) -> Array[UInt8, Self.N]:
+        return self._compare[True](other)
+
+    @inline(.always)
+    def choose(self, bits: Array[UInt8, Self.N], other: Self) -> Array[Self.T, Self.N]:
+        comptime S = Scalar[numeric_type[Self.T]()]
+        comptime width = _width(Self.N)
+        var result = self._data.copy()
+        var a = Pointer(to=self._data).unsafe_bitcast[S]()
+        var b = Pointer(to=other._data).unsafe_bitcast[S]()
+        var c = Pointer(to=result).unsafe_bitcast[S]()
+        var mask = Pointer(to=bits).unsafe_bitcast[UInt8]()
+        for i in range(0, Self.N - width + 1, width):
+            var x = a.unsafe_load[width=width](i)
+            var y = b.unsafe_load[width=width](i)
+            var take = mask.unsafe_load[width=width](i).ne(0)
+            c.unsafe_store[width=width](i, take.select(x, y))
+        for i in range(Self.N - Self.N % width, Self.N):
+            if mask[unsafe_offset=i] == 0:
+                c[unsafe_offset=i] = b[unsafe_offset=i]
+        return result^
 
 
 def typedLane[T: TrivialRegisterPassable, U: TrivialRegisterPassable, //](value: T, destination: U) -> U:

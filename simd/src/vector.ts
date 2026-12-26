@@ -6,6 +6,19 @@ declare class Packed<T extends Numeric, N extends comptime<uint32>> implements P
     plus(other: Packed<T, N>): T[N];
     minus(other: Packed<T, N>): T[N];
     times(other: Packed<T, N>): T[N];
+    multiplyAdd(multiplier: Packed<T, N>, addend: Packed<T, N>): T[N];
+    less(other: Packed<T, N>): uint8[N];
+    equal(other: Packed<T, N>): uint8[N];
+    choose(bits: uint8[N], other: Packed<T, N>): T[N];
+    store(values: mut<Slice<T>>, start: uint32): void;
+}
+
+declare function loaded<T extends Numeric, N extends comptime<uint32>>(
+    values: Slice<T>, start: uint32, count: uint32, kind: uint8
+): T[N];
+
+function range(total: uint32, start: uint32, count: uint32): void {
+    if (start > total || count > total - start) throw new Error("The vector exceeds the slice");
 }
 
 function storage<T extends Numeric>(zero: T): uint8 {
@@ -71,6 +84,25 @@ export class Vector<T extends Numeric, N extends comptime<uint32>> implements Pl
         this.packed = new Packed<T, N>(values, storage<T>(0));
     }
 
+    static load<U extends Numeric, M extends comptime<uint32>>(values: Slice<U>, start: uint32): Vector<U, M> {
+        range(values.count, start, M);
+        return unsafe(() => Vector.loadAt<U, M>(values, start));
+    }
+
+    static loadAt<U extends Numeric, M extends comptime<uint32>>(values: Slice<U>, start: uint32): Vector<U, M> {
+        const lanes = unsafe(() => loaded<U, M>(values, start, M, storage<U>(0)));
+        return new Vector<U, M>(lanes);
+    }
+
+    store(values: mut<Slice<T>>, start: uint32): void {
+        range(values.count, start, N);
+        unsafe(() => this.storeAt(values, start));
+    }
+
+    storeAt(values: mut<Slice<T>>, start: uint32): void {
+        unsafe(() => this.packed.store(values, start));
+    }
+
     count(): uint32 { return N; }
 
     get(index: uint32): T {
@@ -116,6 +148,11 @@ export class Vector<T extends Numeric, N extends comptime<uint32>> implements Pl
         return new Vector<U, M>(a);
     }
 
+    multiplyAdd(multiplier: Vector<T, N>, addend: Vector<T, N>): Vector<T, N> {
+        if (storage<T>(0) === 9) return (this * multiplier) + addend;
+        return new Vector<T, N>(this.packed.multiplyAdd(multiplier.packed, addend.packed));
+    }
+
     sum(): T {
         const values = this.packed.lanes();
         let result: T = 0;
@@ -146,23 +183,15 @@ export class Vector<T extends Numeric, N extends comptime<uint32>> implements Pl
     }
 
     less(other: Vector<T, N>): Mask<N> {
-        const a = this.packed.lanes();
-        const b = other.packed.lanes();
-        let bits = new uint8[N]();
-        for (let i: uint32 = 0; i < N; i += 1) {
-            if (a[i] < b[i]) bits[i] = 1;
-        }
-        return new Mask<N>(bits);
+        return new Mask<N>(this.packed.less(other.packed));
+    }
+
+    equal(other: Vector<T, N>): Mask<N> {
+        return new Mask<N>(this.packed.equal(other.packed));
     }
 
     choose(mask: Mask<N>, other: Vector<T, N>): Vector<T, N> {
-        let a = this.packed.lanes();
-        const b = other.packed.lanes();
-        const bits = mask.bytes();
-        for (let i: uint32 = 0; i < N; i += 1) {
-            if (bits[i] === 0) a[i] = b[i];
-        }
-        return new Vector<T, N>(a);
+        return new Vector<T, N>(this.packed.choose(mask.bytes(), other.packed));
     }
 
     cast<U extends Numeric>(): Vector<U, N> {

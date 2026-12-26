@@ -61,6 +61,7 @@ async function prepare(directory, name, target) {
     cpSync(join(root, "test", name + ".ts"), join(directory, "src/main.ts"));
     await install(directory, [target]);
     const dependencies = { "@tsonic/gpu": "*" };
+    if (name === "kernel/vectors") dependencies["@tsonic/simd"] = "*";
     if (name === "host/waits") dependencies[await provider(directory, target, "NODE")] = "*";
     if (name === "cost/operations") dependencies[await provider(directory, target, "GLOBALS")] = "*";
     writeFileSync(join(directory, "package.json"), JSON.stringify({ private: true, type: "module", dependencies }));
