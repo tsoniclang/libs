@@ -58,9 +58,9 @@ export class AllocatedList<T extends Plain, A extends Allocator<T>> {
     add(this: mut<AllocatedList<T, A>>, value: T): void {
         if (this.length === this.capacity) {
             if (this.length === 4294967295) throw new Error("The list is too large");
-            if (this.capacity === 0) this.reserve(1);
-            else if (this.capacity > 2147483647) this.reserve(4294967295);
-            else this.reserve(this.capacity * 2);
+            const next: uint32 = this.capacity === 0 ? 1
+                : this.capacity > 2147483647 ? 4294967295 : this.capacity * 2;
+            this.reserve(next);
         }
         const slot = unsafe(() => this.first.offset(int64(this.length)));
         unsafe(() => slot.write(value));
