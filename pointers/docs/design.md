@@ -1,8 +1,7 @@
 # Plain addresses and allocation
 
 [Storage and addresses](https://github.com/tsoniclang/tsonic/blob/main/spec/current/lld/target-access/30-memory.md)
-defines the contracts, including the owner's last visible use. Mojo
-provides this package. JavaScript reports LINK07 at the import.
+defines the contracts, including the owner's last visible use. Mojo and Rust provide native addresses. JavaScript reports LINK07 at the import.
 
 ## Files and calls
 
@@ -39,11 +38,23 @@ or returns null for an empty list. `clear()` sets the count to zero.
 Neither returns storage to the allocator. An empty owner holds a dangling
 sentinel until its first reservation. No heap allocation occurs for zero.
 
-The heap is safe to use from any thread. Only the size check can raise a
-recoverable error. Other operations need only the caller's live allocation
+The heap is safe to use from any thread. On Rust both an invalid allocation layout
+and a null allocation produce a catchable failure. Mojo checks the size
+before allocation. Other operations need only the caller's live allocation
 and access rights, including exclusive access on write. No operation
 retains a Tsonic input or calls out. The view borrows from the owner and
 never outlives it. A pointer cannot be sent to another thread.
+
+## Rust provider
+
+The native root exposes index.rs. Pointer is transparent over a raw
+mutable pointer. It keeps the provenance of the original range. It
+implements neither Send nor Sync. Both view and edit borrow the pointer
+field for the lifetime of their slice. The caller proves that the
+selected elements are initialized and remain accessible for that loan.
+The compiler checks Plain and the 16-byte alignment ceiling. The heap
+uses the ordinary array layout for allocation and release. Zero-sized
+blocks use an aligned dangling pointer and need no release.
 
 ## Checks
 
