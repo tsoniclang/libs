@@ -6,27 +6,29 @@ map, zip, reduce, sum, min, max, scan, filter, sort, transpose and multiply.
 
 ## Mojo
 
-Use a local Pixi channel containing the `gpu` and `tsonic-mojo` packages.
-On Linux x64 create this `pixi.toml`, replacing the file URL with your channel.
+Install the compiler and library with npm. On Linux x64 use a Pixi
+environment with Mojo 1.3.0 and MAX 26.8.0.
+
+```sh
+npm install --save-dev tsonic @tsonic/mojo
+npm install @tsonic/gpu
+npx tsonic new mojo
+```
+
+Create `pixi.toml` in the project folder.
 
 ```toml
 [workspace]
 name = "scale"
-channels = ["file:///path/to/channel", "https://conda.modular.com/max", "conda-forge"]
+channels = ["https://conda.modular.com/max", "conda-forge"]
 platforms = [{ subdir = "linux-64", glibc = "2.38" }]
 
 [dependencies]
-tsonic-mojo = "*"
-gpu = "*"
 mojo = "==1.3.0"
-
-[tasks]
-build = "tsonic-mojo build && mojo build -I out/mojo out/mojo/start.mojo -o app"
+max-core = "==26.8.0"
 ```
 
-The GPU package requires MAX 26.8.0 and the Mojo 1.3.0 compiler.
-Run `pixi install` and `pixi run tsonic-mojo new`. Replace `src/main.ts`
-with the following program.
+Run `pixi install` and replace `src/main.ts` with the following program.
 
 ```ts
 import { Gpu } from "gpu:core";
@@ -46,7 +48,8 @@ export async function main(): Task<void> {
 }
 ```
 
-Run `pixi run build`, then `./app`. The program exits silently when the
+Run `npx tsonic build`, then
+`pixi run mojo build -I out/mojo out/mojo/start.mojo -o app` and `./app`. The program exits silently when the
 four values match. The call to `each` queues one operation per element.
 Awaiting `read` waits for that work and returns the result on the host.
 

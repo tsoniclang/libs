@@ -9,11 +9,11 @@ never owns host storage and never unwinds. This package owns the device
 operations, all feature and launch checks, queue order and resource lifetime.
 The [kernel side](kernel.md) describes the operations of a thread.
 
-`package.json` and `recipe.yaml` install `src` and `tsonic.json`. That manifest
-names `gpu:`. npm receives the JavaScript target. The Pixi recipe sets
-the same manifest's sole target to Mojo. A native implementation and
-its rules belong to a library for one target (FILE02). Both packages
-use the same declarations and private module list. The source roots are `core.ts`,
+The npm package installs `src`, `tsonic.json` and `pixi.toml`. Both targets
+read the same `gpu:` modules, declaration rules and private module list.
+The Mojo target checks the native dependencies against the project
+environment and compiles the package's Mojo files in place.
+The source roots are `core.ts`,
 `math.ts` and `algorithms.ts`. Every other module is internal. A project that
 uses this package on Mojo uses max-core 26.8.0 and mojo-compiler 1.3.0. The compiler has no
 package-name test. A JavaScript application needs neither MAX nor a GPU
@@ -96,7 +96,8 @@ The shared base has alignment 16. Reject an element needing more.
 Zero-sized elements use zero bytes, including when the count is positive.
 
 The closure constructs At from the plan's native grid and note and uses
-the encoded captures. `Launch.enqueue` passes that concrete closure to
+the encoded captures. `DeviceCapture` holds the plain bytes of projected
+arrays and unions in register-passable words for this closure. `Launch.enqueue` passes that concrete closure to
 MAX `enqueue_closure` on the selected stream. This operation returns
 without waiting for execution. No host closure reference survives enqueue.
 
@@ -247,11 +248,11 @@ An empty operation accesses no operand and submits no kernel.
 
 ## Tests
 
-`test/support/install.mjs` prepares a fresh project root. It copies the npm
-files to node_modules/@tsonic/gpu, and the same sources with the Mojo
-target to .pixi/envs/default/share/tsonic/gpu. The package marker, Mojo command and standard library point to the selected
-TSONIC_MOJO or GPU_MOJO installation. Neither copy follows
-subsequent changes in the working tree.
+`test/support/install.mjs` prepares a fresh project root. It installs
+the published files in `node_modules/@tsonic/gpu` for both targets.
+The Mojo fixture links the selected compiler, standard library and MAX.
+Its conda records describe the minimum native versions from the package.
+The separate installation trial exercises real Pixi resolution.
 
 `test/support/run.mjs` builds against the installed package and checks
 status, result and diagnostic. `test/support/structure.mjs` checks file
