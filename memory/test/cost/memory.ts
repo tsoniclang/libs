@@ -7,6 +7,13 @@ function sum(values: Slice<uint8>): uint32 {
     return total;
 }
 
+function words(zeroed: boolean): uint32[] {
+    if (!zeroed) return unsafe(() => unfilled<uint32>(4096));
+    let values: uint32[] = [];
+    values.resize(4096, 0);
+    return move(values);
+}
+
 export async function bench(name: string): Task<void> {
     let total: uint32 = 0;
     const start = hrtime();
@@ -21,6 +28,13 @@ export async function bench(name: string): Task<void> {
             let values = unsafe(() => unfilledArray<uint8, 4096>());
             for (let j: uint32 = 0; j < 4096; j += 1) values[j] = uint8((j + i) % 256);
             total += sum(values);
+        }
+    } else if (name === "words" || name === "zeroed") {
+        const zeroed = name === "zeroed";
+        for (let i: uint32 = 0; i < 256; i += 1) {
+            let values = words(zeroed);
+            for (let j: uint32 = 0; j < 4096; j += 1) values[j] = j + i;
+            for (let j: uint32 = 0; j < 4096; j += 1) total += values[j];
         }
     } else throw new Error("Unknown storage case");
     stdout().write(`${hrtime() - start} ${total}\n`);
