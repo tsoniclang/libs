@@ -1,5 +1,6 @@
 from std.time import perf_counter_ns
 from std.math import fma
+from std.sys.intrinsics import llvm_intrinsic, masked_load
 
 
 def now() -> Float64:
@@ -46,3 +47,25 @@ def handAdd(a: Span[Float32, _], b: Span[Float32, _], z: MutSpan[Float32, _], ch
         if checked:
             _range(len(z), i)
         z.unsafe_ptr().unsafe_store[width=8](i, value)
+
+
+def handLanes(a: Span[Int16, _], output: MutSpan[Int16, _], operation: UInt32) raises:
+    if len(a) % 8 or len(a) != len(output):
+        raise Error("lane inputs")
+    comptime Lanes = SIMD[DType.int16, 8]
+    var mask = SIMD[DType.bool, 8](True, False, True, False, True, False, True, False)
+    for i in range(0, len(a), 8):
+        _range(len(output), i)
+        var previous = output.unsafe_ptr().unsafe_load[width=8](i)
+        _range(len(a), i)
+        var result: Lanes
+        if operation == 0:
+            var v = a.unsafe_ptr().unsafe_load[width=8](i)
+            result = previous + v.shuffle[2, 0, 1, 5, 7, 4, 6, 3]()
+        elif operation == 1:
+            var v = a.unsafe_ptr().unsafe_load[width=8](i)
+            result = llvm_intrinsic["llvm.sadd.sat", Lanes, has_side_effect=False](v, previous)
+        else:
+            result = previous + masked_load(a.unsafe_ptr().unsafe_offset(i), mask, Lanes(-1))
+        _range(len(output), i)
+        output.unsafe_ptr().unsafe_store[width=8](i, result)

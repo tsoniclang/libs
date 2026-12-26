@@ -58,14 +58,14 @@ function compare(output) {
         if (!samples.has(name)) samples.set(name, []);
         samples.get(name).push(Number(time));
     }
-    assert.equal(samples.size, 8);
+    assert.equal(samples.size, 14);
     function median(name) {
         const values = samples.get(name);
         assert.equal(values?.length, 6, name);
         return values.slice(1).sort((a, b) => a - b)[2];
     }
     const failed = [];
-    for (const name of ["checked-dot", "checked-add", "raw-dot", "raw-add"]) {
+    for (const name of ["checked-dot", "checked-add", "raw-dot", "raw-add", "shuffle", "saturate", "masked"]) {
         const hand = median("hand-" + name), vector = median("vector-" + name);
         const ratio = vector / hand;
         console.log(name, "hand ns", hand, "vector ns", vector, "ratio", ratio.toFixed(3));

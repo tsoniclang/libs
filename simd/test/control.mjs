@@ -37,3 +37,23 @@ export function handAdd(a, b, z, checked) {
         }
     }
 }
+
+const order = [2, 0, 1, 5, 7, 4, 6, 3];
+
+export function handLanes(a, output, operation) {
+    if (a.count % 8 || a.count !== output.count) throw new Error("lane inputs");
+    for (let i = 0; i < a.count; i += 8) {
+        range(output, i);
+        range(a, i);
+        const values = a.data, start = a.start + i;
+        const target = output.data, write = output.start + i;
+        range(output, i);
+        for (let j = 0; j < 8; j++) {
+            const value = target[write + j];
+            const input = operation === 2 && j % 2 ? -1 : values[start + (operation === 0 ? order[j] : j)];
+            const sum = input + value;
+            const limited = operation === 1 ? Math.min(32767, Math.max(-32768, sum)) : sum;
+            target[write + j] = limited << 16 >> 16;
+        }
+    }
+}
