@@ -2,14 +2,15 @@
 
 [Part 29](https://github.com/tsoniclang/tsonic/blob/main/spec/current/lld/29-simd.md)
 defines the shared vector contract. The ordinary package `@tsonic/simd`
-exports `Vector` and `Mask`. The `gpu:core` re-export resolves to these
+exports `Vector`, `Mask` and the nine whole-number functions of part 29. The `gpu:core` re-export resolves to these
 same identities. Both packages import `numeric_type` from
 `tsonic_runtime.number` to select a Mojo DType. CPU programs require
 neither a device nor a second Tsonic package.
 
 | Files | Owner | Imports within the package |
 | --- | --- | --- |
-| `index.ts` | Public names | vector |
+| `index.ts` | Public names | vector, whole |
+| `whole.ts` | Whole-number bitwise operations, shifts and saturation | vector |
 | `vector.ts`, `vector.rules.json`, `vector.mojo`, `vector.mjs` | Vector, Mask, lane storage and arithmetic | none |
 
 `src/__init__.mojo` makes this a Mojo package. `tsonic.json` and
@@ -42,6 +43,15 @@ lanes before adding in increasing order, starting at zero. Min and max
 start at the first value, keeping the earliest equal value and a NaN
 once encountered. Empty input fails at the read of lane zero.
 
+`lanes()` takes an independent snapshot of the vector. Use one snapshot
+per input to each whole-number operation. Saturation compares the wrapped
+result with the first input. Adding a positive value or subtracting a
+negative value cannot make a result smaller unless it has wrapped. The
+opposite applies for a negative change. Clamp at the affected endpoint.
+An unsigned lane has zero for its minimum. The mask queries count nonzero
+bytes. For a shuffle read the constant positions in order, checking the
+array subscript in the selected vector.
+
 ## Access
 
 `load` and `store` check the complete range before entering the two
@@ -54,14 +64,25 @@ to the start of the slice. The mutable slice changes in place. Storage
 never escapes or crosses a thread boundary. These four host operations
 take no device position. Kernel programs use buffers of vectors.
 
+Before a gather or scatter check every index against the slice count.
+Before a masked load or store check only the active offsets. An inactive
+lane takes its fallback or leaves the destination unchanged. The At forms
+acknowledge the caller's obligation to prove all active positions in range
+and access each selected element with a single unsafe subscript. Repeated
+scatter indices observe the last write in lane order.
+
 ## Checks
 
 `test/values.ts` checks all twelve kinds, widths across native blocks,
 slice offsets and boundaries, an unchanged output after a failed store,
 wraparound, both mask directions, casts and order of reduction.
-`test/access.ts` checks acknowledgement at the two calls.
+`test/lanes.ts` checks bit operations, shifts, both saturation directions,
+permutations, masks, repeated positions, failed writes and active offsets.
+`test/access.ts` checks acknowledgement at all six calls.
+`test/whole.ts` checks refusal of a floating argument to a whole-number function.
 `test/run.mjs` installs an isolated CPU client with either backend.
-`test/cost.ts` computes dot products and multiply-add over slices.
+`test/cost.ts` computes dot products, multiply-add, shuffle of constant
+positions, saturating addition and masked loads over slices.
 `test/control.ts` declares the timer, reporting and the comparison functions
 of `test/control.mjs` and `test/control.mojo`. Their calls have the contracts
 in `test/control.rules.json`. Each receives the same inputs as the Tsonic
