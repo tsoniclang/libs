@@ -67,3 +67,5 @@ in a Tsonic JavaScript project. The JavaScript compiler checks kernels.
 The JavaScript runtime provides CPU math and vectors. Device discovery
 returns `null` from `Gpu.first()` and an empty list from `Gpu.all()`.
 Use a CPU implementation in that branch to run without a GPU.
+
+[Run a first kernel](https://github.com/tsoniclang/tsonic/blob/main/docs/handbook/gpu/first.md).
