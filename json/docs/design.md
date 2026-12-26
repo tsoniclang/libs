@@ -18,12 +18,15 @@ environment. Check the README example against that archive on each target.
 | File | Responsibility |
 | --- | --- |
 | package.json | Installed package contents and test command |
+| Cargo.toml | Rust crate and runtime dependency |
 | pixi.toml | Required Mojo compiler version |
 | tsonic.json | Package name, supported targets and private modules |
 | src/index.ts | The public functions below |
 | src/reader.ts | Syntax, compact rows, lookup, positions and input paths |
 | src/units.ts | Private text access at scalar boundaries |
 | src/units.mjs | Read UTF-16 and slice the original string |
+| src/native.rs | Rust crate root |
+| src/units.rs | Rust UTF-8 cursor and text extraction |
 | src/units.mojo | Read UTF-8 and slice the original string |
 | src/units.rules.json | Text access and boundary conditions |
 | src/__init__.mojo | Native package marker |
@@ -62,12 +65,13 @@ and their companions.
 
 | Module folder | Owns | May import | Public files | Part | Tests |
 | --- | --- | --- | --- | --- | --- |
-| `src` | Typed JSON input and output | — | `index.ts` | Typed functions, reading and writing, unions and failures | `test/cases`, `test/cost`, `test/refused` |
+| `src` | Typed JSON input and output | — | `index.ts` | Typed functions, reading and writing, unions and failures | `test/cases`, `test/cost`, `test/native`, `test/refused` |
 
 | Test folder | Files |
 | --- | --- |
 | `test/cases` | `test/cases/basic.ts`, `test/cases/classes.ts`, `test/cases/cursor.ts`, `test/cases/collections.ts`, `test/cases/construct.ts`, `test/cases/depth.ts`, `test/cases/errors.ts`, `test/cases/nested-unions.ts`, `test/cases/numbers.ts`, `test/cases/objects.ts`, `test/cases/optional.ts`, `test/cases/paths.ts`, `test/cases/syntax.ts`, `test/cases/unions.ts` |
 | `test/cost` | `test/cost/json.ts`, `test/cost/json.mjs`, `test/cost/json.mojo` |
+| `test/native` | `test/native/probe.rs` |
 | `test/refused` | `test/refused/finish.ts`, `test/refused/finish.txt`, `test/refused/hidden.ts`, `test/refused/hidden.txt`, `test/refused/incomplete.ts`, `test/refused/incomplete.txt`, `test/refused/internal.ts`, `test/refused/internal.txt`, `test/refused/private.ts`, `test/refused/private.txt`, `test/refused/set.ts`, `test/refused/set.txt` |
 
 A file has at most 600 lines, preferably 500. A folder has at most 20
