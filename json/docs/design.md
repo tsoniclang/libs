@@ -3,17 +3,17 @@
 The package owns JSON syntax and conversion. The frontend owns type descriptions,
 typed code generation and ownership checks under LLD 13, 20, 22 and 23.
 The same Tsonic source serves each supported target. The package manifest
-enables JavaScript and Mojo. The package has no runtime dependency on a platform
+enables JavaScript, Mojo and C#. The package has no runtime dependency on a platform
 parser. Reading a number through a platform floating-point value would lose
 some 64-bit integers. Building a dictionary first would hide duplicate keys.
 
 ## Package boundary
 
-Clients on both targets import the public functions from `@tsonic/json`.
-The same npm archive serves JavaScript and Mojo. It contains the Tsonic
-sources, `tsonic.json`, the package metadata, README and `pixi.toml`.
+Clients on all targets import the public functions from `@tsonic/json`.
+The same npm archive serves JavaScript, Mojo and C#. It contains the Tsonic
+sources, `tsonic.json`, the package metadata, README `json.csproj` and `pixi.toml`.
 The latter specifies the Mojo compiler version for the project's Pixi
-environment. Check the README example against that archive on both targets.
+environment. Check the README example against that archive on all targets.
 
 | File | Responsibility |
 | --- | --- |
@@ -23,6 +23,7 @@ environment. Check the README example against that archive on both targets.
 | src/index.ts | The public functions below |
 | src/reader.ts | Syntax, compact rows, lookup, positions and input paths |
 | src/units.ts | Private text access at scalar boundaries |
+| src/units.cs | Read UTF-16 and slice a .NET string |
 | src/units.mjs | Read UTF-16 and slice the original string |
 | src/units.mojo | Read UTF-8 and slice the original string |
 | src/units.rules.json | Text access and boundary conditions |
@@ -146,7 +147,7 @@ still takes place at compile time.
 Both directions admit at most 1,000 nested containers, counting each
 object and array, including the outermost. Before entering another,
 report "nested more than 1000 deep" at its path. This keeps recursively
-generated code within the stacks of both targets. The scanner counts open
+generated code within the stacks of all targets. The scanner counts open
 containers even inside ignored fields. The writer uses the length of its
 path when starting a container. A scalar at depth 1,000 is valid.
 The same check covers a map encoded as an array of pairs.
@@ -274,7 +275,7 @@ measurements separate from declaration coverage and ordinary tests.
 
 Time class parsing, class writing, list parsing and list writing
 separately. Construct the input before the timed loop. The same Tsonic
-client runs with both targets. Compare JavaScript to JSON.parse with
+client runs with all targets. Compare JavaScript to JSON.parse with
 checked fields and a constructor and JSON.stringify. Compare Mojo to
 direct json-c calls converting to and from the same typed fields.
 Exercise the same well-formed documents and verify all decoded fields
@@ -321,7 +322,24 @@ column gives the range of peak resident sizes for the entire process.
 | Node JSON.parse and JSON.stringify | 380.2 | 120.0 | 372252–373528 |
 | Handwritten Mojo | 73.3 | 86.5 | 211600–211880 |
 
-These figures cover the `Position` implementation on both targets. The byte-offset experiment
+These figures cover the `Position` implementation on all targets. The byte-offset experiment
 kept the UTF-8 bytes of the whole input and decoded numbers and unescaped
 strings when requested by the typed reader. Both versions used the same
 writer.
+
+## C# text access
+
+The scanner supplies scalar boundaries in UTF-16 units. A supplementary
+character starts with a high surrogate and advances by two. The private
+unit function returns 134 there, 129 for other non-ASCII characters and
+128 at the end. The plain run stops at control characters, quotes,
+backslashes and non-ASCII text. Slicing uses the original string.
+The probe in test/native/Probe.cs compares a 65,536-character run with
+a direct scan over a read-only span.
+
+Run the native probe from the package directory with
+`dotnet publish json.csproj -c Release -p:Probe=true -o .temp/probe`
+and execute `.temp/probe/json`. The normal build includes only the provider.
+The probe checks results and prints provider and direct C# ticks for
+15 alternating pairs after warmup. Divide the two minima. The limit is 1.10.
+This measures the native entry, excluding compiler adapters.
