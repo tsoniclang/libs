@@ -8,7 +8,7 @@ defines the contracts, including the owner's last visible use.
 `src/index.ts` owns Pointer, Allocator, Heap, AllocatedList and AllocatedBox.
 `src/index.rules.json` requires acknowledgement on raw operations, release
 of a heap block and construction with an allocator. The list and box each
-own their allocator. Neither exposes a raw address. The constructor
+borrow the allocator for reading. Neither exposes a raw address. The constructor
 acknowledgement covers the allocator's future behavior, including its
 promise to release a valid block without throwing. A list reserves first,
 transfers only initialized values, installs the block and returns the old
@@ -42,5 +42,8 @@ never outlives it. A pointer cannot be sent to another thread.
 `../memory/test/run.mjs` builds installed clients from `test/cases` and
 `test/refused`. Include checked native runs and refusal at import on
 JavaScript. A client allocator tracks every allocation and release, and
-a bounded arena tests allocation failure during growth. The comparison
+two lists share a bounded arena. It keeps the current count in the first
+word and updates that word through a pointer. No call overlaps another,
+and the pointer prevents sharing the arena across threads. One failed
+growth must leave the initialized prefix and current count unchanged. The comparison
 under `test/cost` uses an arena with a direct Mojo implementation.
