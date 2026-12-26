@@ -114,14 +114,16 @@ mkdirSync(join(root, ".temp"), { recursive: true });
 const work = mkdtempSync(join(root, ".temp/clients-"));
 console.log(work);
 const matched = new Set();
-let total = 0, failed = 0;
+let executed = 0, compiled = 0, failed = 0, skipped = 0;
 for (const target of selected.length ? selected : targets) {
     for (const name of programs(target)) {
         if (wanted.size && !wanted.has(name)) continue;
         matched.add(name);
-        total += 1;
         try {
             const status = await run(work, name, target);
+            if (status === "compiled") compiled += 1;
+            else if (status === "skipped") skipped += 1;
+            else executed += 1;
             console.log(target, name, status ?? "passed");
         } catch (error) {
             failed += 1;
@@ -130,5 +132,5 @@ for (const target of selected.length ? selected : targets) {
     }
 }
 for (const name of wanted) if (!matched.has(name)) throw new Error("Unknown client " + name);
-console.log(total - failed, "of", total, "passed");
-if (failed || !total) process.exitCode = 1;
+console.log(executed, "executed and passed,", compiled, "compiled only,", failed, "failed,", skipped, "skipped");
+if (failed || !(executed + compiled)) process.exitCode = 1;

@@ -259,7 +259,7 @@ ownership, limits, import edges and public roots. It reads TypeScript
 from TSONIC_ROOT (default ../../tsonic from the package root).
 `test/support/mojo.mjs` is the unchanged globals-js helper for Mojo
 structure checks. All clients in test/host, test/kernel and test/algorithms build for both
-targets. JavaScript runs discovery, numbers and vectors. The remaining
+targets. JavaScript runs discovery, numbers, vectors, conversions and slices. The remaining
 programs require the device. Mojo runs each plus the standalone programs
 in test/native. The wait case uses the Node timers provider. The scripts
 take TSONIC_JS, TSONIC_MOJO_COMMAND, GPU_MOJO (or TSONIC_MOJO),
@@ -272,7 +272,10 @@ Each command has a time, output and memory bound. Node reports each failure and
 continues with independent clients. The command accepts one target
 (--js, --mojo, --native) and names without extensions to restrict a rerun. A native-only
 capability with no corresponding hardware is compiled and recorded as
-unexecuted. Neither the host nor the JavaScript target emulates a GPU.
+unexecuted. Report executed successes, compiled-only programs, failures
+and skipped programs separately. A compiled program with no execution
+does not count as a passed execution. Neither the host nor JavaScript
+emulates a GPU.
 
 | Section | Operations | Owner | Program under test |
 | --- | --- | --- | --- |
@@ -282,7 +285,7 @@ unexecuted. Neither the host nor the JavaScript target emulates a GPU.
 | 6 | buffer, empty, read, readInto, write, fill, list, fixed array and slice | buffer, memory | `test/host/transfers.ts` |
 | 6 | part, copyTo, overlap and invalid bounds | buffer, transfer | `test/host/parts.ts` |
 | 6 | staging, snapshot and pending lifetime | transfer | `test/host/staging.ts` |
-| 6, 9 | done, dropped wait, timer progress, first note and recovery | memory, native | `test/host/waits.ts`, `test/host/errors.ts` |
+| 6, 9 | done, dropped wait, timer progress, first note, a lane fault before a group barrier, source line, post-barrier results and recovery | memory, native | `test/host/waits.ts`, `test/host/errors.ts` |
 | 7 | captured aliases, foreign views, static and dynamic room | native, memory | `test/host/aliases.ts` |
 | 12 | queue, queue.write, mark, reached, after and until | schedule, memory | `test/host/queues.ts` |
 | 12 | record, replay, capture failure and retained operands | schedule | `test/host/recording.ts` |
