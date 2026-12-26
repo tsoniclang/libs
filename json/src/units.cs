@@ -6,7 +6,9 @@ public static class units
     {
         if (offset == text.Length) return 128;
         char code = text[(int)offset];
-        return code < 128 ? code : char.IsHighSurrogate(code) ? 134u : 129u;
+        if (code < 128) return code;
+        return char.IsHighSurrogate(code) && offset + 1 < text.Length &&
+            char.IsLowSurrogate(text[(int)offset + 1]) ? 134u : 129u;
     }
 
     public static string part(string text, uint start, uint end) =>

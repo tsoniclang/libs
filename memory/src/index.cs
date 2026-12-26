@@ -7,9 +7,7 @@ public static unsafe class index
     private static (nint, uint) Reserve<T>(uint count) where T : unmanaged
     {
         if (count == 0) return (0, 0);
-        nuint width = (nuint)sizeof(T);
-        if (count > nuint.MaxValue / width) throw new OutOfMemoryException();
-        return ((nint)NativeMemory.AllocZeroed(count, width), count);
+        return ((nint)NativeMemory.AllocZeroed(count, (nuint)sizeof(T)), count);
     }
 
     public static (nint, uint) listMemory<T>(uint count, byte kind) where T : unmanaged

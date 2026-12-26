@@ -1,8 +1,8 @@
 # Plain addresses and allocation
 
 [Storage and addresses](https://github.com/tsoniclang/tsonic/blob/main/spec/current/lld/target-access/30-memory.md)
-defines the contracts, including the owner's last visible use. Mojo
-provides this package. JavaScript reports LINK07 at the import.
+defines the contracts, including the owner's last visible use. Mojo and C#
+provide this package. JavaScript reports LINK07 at the import.
 
 ## Files and calls
 
@@ -56,3 +56,30 @@ word and updates that word through a pointer. No call overlaps another,
 and the pointer prevents sharing the arena across threads. One failed
 growth must leave the initialized prefix and current count unchanged. The comparison
 under `test/cost` uses an arena with a direct Mojo implementation.
+
+## C# addresses
+
+The pointers.csproj provider in src/index.cs uses the generated unmanaged
+element type. The compiler enforces at most 16-byte alignment. NativeMemory
+supplies that alignment on supported 64-bit hosts. A zero count has a null
+base. The heap checks the byte extent and translates allocation failure to
+InvalidOperationException for the adapter. It leaves the old block live.
+Flat blocks use uninitialized storage and disjoint native prefix copies.
+
+For descriptors the compiler supplies both physical copy and end functions.
+Storage starts zeroed. Reading duplicates a claim. Writing duplicates the
+incoming claim before releasing the old one. Growth copies only initialized
+elements. Freeing visits the entire capacity in reverse, including any stale
+claims after a pop. Offset preserves the two operations. A view or edit
+returns an address and count without taking ownership.
+
+The probe in test/native/Probe.cs checks alignment, borrowed offsets, empty
+storage, replacement, prefix transfer and release accounting. It compares
+copying 65,536 unsigned words with a direct NativeMemory.Copy.
+
+Run the native probe from the package directory with
+`dotnet publish pointers.csproj -c Release -p:Probe=true -o .temp/probe`
+and execute `.temp/probe/pointers`. The normal build includes only the provider.
+The probe checks results and prints provider and direct C# ticks for
+15 alternating pairs after warmup. Divide the two minima. The limit is 1.10.
+This measures the native entry, excluding compiler adapters.

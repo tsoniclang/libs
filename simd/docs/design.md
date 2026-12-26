@@ -10,11 +10,11 @@ neither a device nor a second Tsonic package.
 | Files | Owner | Imports within the package |
 | --- | --- | --- |
 | `index.ts` | Public names | vector, whole |
-| `whole.ts`, `whole.rules.json`, `whole.mojo`, `whole.mjs` | Whole-number bitwise operations, shifts and saturation | vector |
-| `vector.ts`, `vector.rules.json`, `vector.mojo`, `vector.mjs` | Vector, Mask, lane storage and arithmetic | none |
+| `whole.ts`, `whole.rules.json`, `whole.mojo`, `whole.mjs`, `whole.cs` | Whole-number bitwise operations, shifts and saturation | vector |
+| `vector.ts`, `vector.rules.json`, `vector.mojo`, `vector.mjs`, `vector.cs` | Vector, Mask, lane storage and arithmetic | none |
 
 `src/__init__.mojo` makes this a Mojo package. `tsonic.json` and
-`package.json` list the modules, two targets and shipped files.
+`package.json` list the modules, supported targets and shipped files.
 The ordinary library limits apply. Keep every file at most 600 lines,
 functions at most 60 lines, up to five inputs excluding the receiver
 and 20 names per folder after grouping companions.
@@ -121,3 +121,33 @@ and uses scalar operations for portability. Keep the same checks of the
 results on both targets.
 The kernel program of the GPU package tests both import paths and uses
 a vector as a buffer element.
+
+## C# CPU vectors
+
+The simd.csproj provider accepts the generated inline storage type and
+the logical count separately. Empty vectors have no data. Above 512
+elements the compiler uses a counted native block. The first eight bytes
+hold the count of physical claims. Elements follow at scalar alignment.
+Copy adds a claim, Take transfers it, Set replaces it and End releases it.
+Returned arrays transfer their allocation to the caller.
+
+Vector128 handles complete supported blocks. The remaining elements use
+single values without reading beyond the input. Multiply-add performs two
+operations. Ordered addition starts at typed zero and visits each element
+in index order, wrapping at the integer width or rounding at each floating
+step. Half uses System.Half. The shared source performs bfloat16 arithmetic.
+Comparisons widen its bits exactly. A masked load computes a source address
+only for a selected position. The shared code checks the active range.
+Whole-number saturation uses AddSaturate and a widened Int128 scalar tail.
+
+The probe in test/native/Probe.cs checks empty, inline and counted storage,
+wraparound, comparison masks, gathers, inactive addresses, saturation and
+ordered addition. It times a 65,536-element float sum against a direct
+left fold over native storage.
+
+Run the native probe from the package directory with
+`dotnet publish simd.csproj -c Release -p:Probe=true -o .temp/probe`
+and execute `.temp/probe/simd`. The normal build includes only the provider.
+The probe checks results and prints provider and direct C# ticks for
+15 alternating pairs after warmup. Divide the two minima. The limit is 1.10.
+This measures the native entry, excluding compiler adapters.

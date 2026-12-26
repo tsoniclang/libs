@@ -25,6 +25,9 @@ static class Probe
         foreach (char end in "\"\\\né")
             if (units.plainEnd("x \x7f" + end, 1) != 3) throw new Exception();
         if (units.plainEnd("", 0) != 0 || units.plainEnd("ok", 1) != 2) throw new Exception();
+        foreach (string lone in new[] { "\ud800", "\ud800x", "\udc00" })
+            if (units.unit(lone, 0) != 129) throw new Exception("Lone surrogate");
+        if (units.unit("\ud800", 1) != 128) throw new Exception("End after lone surrogate");
         Measure(100);
     }
 

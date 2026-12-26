@@ -11,7 +11,7 @@ some 64-bit integers. Building a dictionary first would hide duplicate keys.
 
 Clients on all targets import the public functions from `@tsonic/json`.
 The same npm archive serves JavaScript, Mojo and C#. It contains the Tsonic
-sources, `tsonic.json`, the package metadata, README `json.csproj` and `pixi.toml`.
+sources, `tsonic.json`, the package metadata, README, `json.csproj` and `pixi.toml`.
 The latter specifies the Mojo compiler version for the project's Pixi
 environment. Check the README example against that archive on all targets.
 
@@ -330,7 +330,8 @@ writer.
 ## C# text access
 
 The scanner supplies scalar boundaries in UTF-16 units. A supplementary
-character starts with a high surrogate and advances by two. The private
+character has a high and low surrogate and advances by two.
+An unpaired surrogate advances by one. The private
 unit function returns 134 there, 129 for other non-ASCII characters and
 128 at the end. The plain run stops at control characters, quotes,
 backslashes and non-ASCII text. Slicing uses the original string.
