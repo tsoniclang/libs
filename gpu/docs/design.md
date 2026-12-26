@@ -28,7 +28,7 @@ device primitive exists.
 
 | Files | Owner | Imports within the package |
 | --- | --- | --- |
-| `core.ts` | gpu:core exports, device discovery, Gpu and Queue | buffer, device, memory, native, schedule, shape, transfer, vector |
+| `core.ts` | gpu:core exports, device discovery, Gpu and Queue | buffer, device, memory, native, schedule, shape, small, transfer, vector |
 | `shape.ts`, `shape.rules.json`, `shape.mojo`, `shape.mjs` | Triple, Grid, line, plane, space, native launch shape | none |
 | `memory.ts`, `memory.rules.json`, `memory.mojo`, `memory.mjs` | NativeQueue, NativeBuffer, NativeRoom, Note, typed device views, basic copies and waits | shape |
 | `buffer.ts` | Buffer, Room and their checked host operations | memory, transfer |
@@ -37,8 +37,8 @@ device primitive exists.
 | `schedule.ts`, `schedule.rules.json`, `schedule.mojo`, `schedule.mjs` | marks, queue dependencies, capture and replay | memory |
 | `algorithms.ts` | gpu:algorithms exports | algorithms/linear, algorithms/order, algorithms/matrix |
 | `algorithms/linear.ts` | map, zip, reduce, sum, min, max, scan | core, math |
-| `algorithms/order.ts` | filter, sort | core, linear |
-| `algorithms/matrix.ts` | Grid2, Grid3, multiply, transpose | core, linear |
+| `algorithms/order.ts` | filter, sort | core, algorithms/linear |
+| `algorithms/matrix.ts` | Grid2, Grid3, multiply, transpose | core, algorithms/linear |
 
 The device page owns the inventories for device, vector and math.
 `README.md` gives installation and an example. The structure check enforces
@@ -245,14 +245,20 @@ subsequent changes in the working tree.
 
 `test/support/run.mjs` builds against the installed package and checks
 status, result and diagnostic. `test/support/structure.mjs` checks file
-ownership, limits, import edges and public roots. All clients in test/host, test/kernel and test/algorithms build for both
+ownership, limits, import edges and public roots. It reads TypeScript
+from TSONIC_ROOT (default ../../tsonic from the package root).
+`test/support/mojo.mjs` is the unchanged globals-js helper for Mojo
+structure checks. All clients in test/host, test/kernel and test/algorithms build for both
 targets. JavaScript runs discovery, numbers and vectors. The remaining
 programs require the device. Mojo runs each plus the standalone programs
 in test/native. The wait case uses the Node timers provider. The scripts
 take TSONIC_JS, TSONIC_MOJO_COMMAND, GPU_MOJO (or TSONIC_MOJO),
-TSONIC_NODE_JS, TSONIC_NODE_MOJO and TSONIC_RUNTIME. Use an absolute
-TSONIC_GPU_LOCK shared by all processes using the card. Each build and
-run has a time, output and memory bound. Node reports each failure and
+TSONIC_NODE_JS, TSONIC_NODE_MOJO and TSONIC_RUNTIME. Outside the pool, use
+an absolute TSONIC_GPU_LOCK shared by all processes using the card.
+Set TSONIC_POOL to the shared admission command when running on a
+shared host. The --pool option requires that setting. Builds use two
+slots and up to 6 GiB. Device access is exclusive for execution only.
+Each command has a time, output and memory bound. Node reports each failure and
 continues with independent clients. The command accepts one target
 (--js, --mojo, --native) and names without extensions to restrict a rerun. A native-only
 capability with no corresponding hardware is compiled and recorded as

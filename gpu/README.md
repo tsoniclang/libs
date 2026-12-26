@@ -1,0 +1,66 @@
+# Tsonic GPU library
+
+`gpu:core` supplies queues, buffers, grids and the operations of a thread.
+`gpu:math` supplies scalar and vector operations. `gpu:algorithms` supplies
+map, zip, reduce, sum, min, max, scan, filter, sort, transpose and multiply.
+
+## Mojo
+
+Use a local Pixi channel containing the `gpu` and `tsonic-mojo` packages.
+On Linux x64 create this `pixi.toml`, replacing the file URL with your channel.
+
+```toml
+[workspace]
+name = "scale"
+channels = ["file:///path/to/channel", "https://conda.modular.com/max", "conda-forge"]
+platforms = [{ subdir = "linux-64", glibc = "2.38" }]
+
+[dependencies]
+tsonic-mojo = "*"
+gpu = "*"
+mojo = "==1.3.0"
+
+[tasks]
+build = "tsonic-mojo build && mojo build -I out/mojo out/mojo/start.mojo -o app"
+```
+
+The GPU package requires MAX 26.8.0 and the Mojo 1.3.0 compiler.
+Run `pixi install` and `pixi run tsonic-mojo new`. Replace `src/main.ts`
+with the following program.
+
+```ts
+import { Gpu } from "gpu:core";
+
+export async function main(): Task<void> {
+    const gpu = await Gpu.first();
+    if (gpu === null) throw new Error("This computer has no usable GPU");
+    const values = gpu.buffer<float32>([1, 2, 3, 4]);
+    const factor: float32 = 3;
+    gpu.each(values.count, at => {
+        const cells = at.cells(values);
+        cells.store(at.index, cells.load(at.index) * factor);
+    });
+    const result = await values.read();
+    if (result[0] !== 3 || result[1] !== 6 || result[2] !== 9 ||
+        result[3] !== 12) throw new Error("GPU scale");
+}
+```
+
+Run `pixi run build`, then `./app`. The program exits silently when the
+four values match. The call to `each` queues one operation per element.
+Awaiting `read` waits for that work and returns the result on the host.
+
+## JavaScript
+
+Install the local package with `npm install /absolute/path/to/libs/gpu`
+in a Tsonic JavaScript project. The JavaScript compiler checks kernels.
+The JavaScript runtime provides CPU math and vectors. Device discovery
+returns `null` from `Gpu.first()` and an empty list from `Gpu.all()`.
+Use a CPU implementation in that branch to run without a GPU.
+
+## Development
+
+Set the compiler, runtime, provider and lock paths described under
+[Tests](docs/design.md#tests), then run `npm test` in this directory.
+For one installed client run `node test/support/run.mjs --mojo host/scale`.
+See [device operations](docs/kernel.md) for the restrictions inside kernels.
