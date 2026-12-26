@@ -87,9 +87,9 @@ async function run(target, name) {
     const result = target === "js" ? js(cwd) : await mojo(cwd);
     const text = result.output + result.errors;
     writeFileSync(join(cwd, "result.log"), text);
-    if (name === "access") {
+    if (name === "access" || name === "whole") {
         assert(!result.ok && result.code === "build", "Unchecked call was accepted");
-        assert.deepEqual(text.match(/\b[A-Z]+\d\d\b/g), ["UNSAFE01", "UNSAFE01"], text);
+        assert.deepEqual(text.match(/\b[A-Z]+\d\d\b/g), name === "access" ? Array(6).fill("UNSAFE01") : ["BOUND01"], text);
     } else {
         assert(result.ok && result.code === 0, text);
         assert.equal(result.errors, "");
@@ -100,5 +100,5 @@ async function run(target, name) {
 }
 
 for (const target of selected.length ? [selected[0].slice(2)] : ["js", "mojo"]) {
-    for (const name of cost ? ["cost"] : ["values", "access"]) await run(target, name);
+    for (const name of cost ? ["cost"] : ["values", "lanes", "access", "whole"]) await run(target, name);
 }
