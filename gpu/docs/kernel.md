@@ -227,7 +227,7 @@ ties, signed zero, saturation and both signed nibbles.
 the same values as a processor. Both are plain and implicitly copyable.
 Only the host operations on slices are unavailable in a device function.
 
-`test/kernel/vectors.ts` checks arrays and repeated values, arithmetic,
+`test/kernel/vectors.ts` imports the same type from both packages. It checks arrays and repeated values, arithmetic,
 dot, reductions, comparisons, selection, conversions, and a width that
 is not a power of two. It also transfers a vector as an element of a
 device buffer and uses a reduction from the kernel.

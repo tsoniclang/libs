@@ -62,8 +62,15 @@ wraparound, both mask directions, casts and order of reduction.
 `test/access.ts` checks acknowledgement at the two calls.
 `test/run.mjs` installs an isolated CPU client with either backend.
 `test/cost.ts` computes dot products and multiply-add over slices.
-`test/cost.mjs` and `test/cost.mojo` measure the same operations written
-by hand. Both checked and unchecked pairs warm up before timing. Compare
+`test/control.ts` declares the timer, reporting and the comparison functions
+of `test/control.mjs` and `test/control.mojo`. Their calls have the contracts
+in `test/control.rules.json`. Each receives the same inputs as the Tsonic
+program. Validate the run length and width before entering a hand loop.
+The checked loop also tests the range for each vector. The unchecked loop
+advances from zero to the end in exact multiples of the vector length.
+Each timed dot contributes to a sum that the program checks. Every timed
+multiply-add updates the previous destination. Check all elements at the end.
+ Both checked and unchecked pairs warm up before timing. Compare
 results first, then compare medians against the 1.10 limit in part 29.
 The kernel program of the GPU package tests both import paths and uses
 a vector as a buffer element.
