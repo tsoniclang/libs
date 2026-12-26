@@ -2,7 +2,7 @@
 
 [Storage and addresses](https://github.com/tsoniclang/tsonic/blob/main/spec/current/lld/target-access/30-memory.md)
 defines the two constructors, the element bound and the conditions on use.
-Both JavaScript and Mojo provide this package.
+The package includes JavaScript, Mojo and Rust providers.
 
 ## Files and calls
 
@@ -20,8 +20,13 @@ number. The empty `src/__init__.mojo` marks a package.
 Each adapter makes fresh storage with no callback, shared variable or
 retained input. Either may run on any thread. The dynamic form checks
 the element count against the representable native byte size and can
-fail. The fixed form needs no dynamic size calculation. Neither operation
-defines a recovery path for exhaustion of the process heap.
+fail. The fixed form needs no dynamic size calculation. The Rust provider in src/index.rs reserves the complete list with
+try_reserve_exact before initializing any element. Reservation failure
+is catchable. Fixed arrays have a static extent, and allocation failure
+terminates the program. The binding proves that the closed Plain type
+allows zero bits and has no release obligation. Rust initializes the
+storage before publishing its length. The caller must still fill every
+element before reading or relocating it.
 
 ## Checks
 
