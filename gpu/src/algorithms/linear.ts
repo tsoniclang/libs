@@ -34,11 +34,12 @@ async function result<T extends Plain>(values: Buffer<T>): Task<T> {
 
 function fold<T extends Plain>(gpu: Gpu, values: Buffer<T>, join: (left: T, right: T) => T): Task<T> {
     let from = values;
-    while (from.count > 1) {
+    while (from.count > 0) {
         const count = from.count / 2 + from.count % 2;
         const to = gpu.empty<T>(count);
         pair(gpu, from, to, join);
         from = to;
+        if (count === 1) break;
     }
     return result(from);
 }

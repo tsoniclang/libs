@@ -22,11 +22,12 @@ def fill[T: Movable & Deinitable, //](buffer: NativeBuffer[T], value: T) raises:
     else:
         var host = queue.ctx().enqueue_create_host_buffer[.uint8](size_of[T]())
         unsafe_memcpy(dest=host.unsafe_ptr(), src=Pointer(to=value).unsafe_bitcast[UInt8](), count=size_of[T]())
-        var first = buffer.bytes().create_sub_buffer[.uint8](0, size_of[T]())
+        var bytes = buffer.bytes()
+        var first = bytes.create_sub_buffer[.uint8](0, size_of[T]())
         ctx.enqueue_copy(first, host)
         if buffer.count == 1:
             return
-        var data = first.unsafe_ptr()
+        var data = bytes.unsafe_ptr()
         var count = buffer.count
         def repeat() {var}:
             var i = Int(global_idx.x) + 1

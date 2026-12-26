@@ -1,6 +1,6 @@
 from std.builtin.device_passable import DevicePassable
-from std.memory import ArcPointer
-from std.sys import align_of
+from std.memory import ArcPointer, unsafe_memcpy
+from std.sys import align_of, size_of
 from .shape import Grid, NativeGrid, Triple, explicit, automatic
 from .memory import Allocation, NativeBuffer, NativeQueue, NativeRoom, Note, Room, View, size
 from .device import At
@@ -20,6 +20,26 @@ struct _Range(ImplicitlyCopyable):
             and other.start < self.finish
             and ((self.mode == 1) != (other.mode == 1))
         )
+
+
+# The launch closure requires register-passable values. Only flat device data enters here.
+def _width(n: Int) -> Int:
+    var result = 1
+    while result < n:
+        result *= 2
+    return result
+
+
+struct DeviceCapture[T: Copyable & Deinitable](ImplicitlyCopyable, TrivialRegisterPassable):
+    var bits: SIMD[DType.uint64, _width((size_of[Self.T]() + 7) // 8)]
+
+    def __init__(out self, value: Self.T):
+        self.bits = 0
+        unsafe_memcpy(dest=Pointer(to=self.bits).unsafe_bitcast[Self.T](), src=Pointer(to=value), count=1)
+
+    @always_inline
+    def value(self) -> Self.T:
+        return Pointer(to=self.bits).unsafe_bitcast[Self.T]()[].copy()
 
 
 struct Launch(Movable):
@@ -48,10 +68,12 @@ struct Launch(Movable):
         self.queue.state[].places[id] = text
 
     def encode[T: Movable & Deinitable, //](mut self, value: NativeBuffer[T], mode: UInt8) raises -> View[T]:
+        if mode == 0:
+            return value.view()
         var allocation = value.allocation
         if self.queue.ctx().device().id != allocation[].home.ctx().device().id:
             raise Error("GPU capture belongs to a different device")
-        if mode != 0 and value.count != 0:
+        if value.count != 0:
             var item = _Range(allocation, value.start, value.start + value.count, mode)
             for prior in self._uses:
                 if prior.conflicts(item):
@@ -63,6 +85,8 @@ struct Launch(Movable):
         return value.view()
 
     def encode[T: Movable & Deinitable, //](mut self, value: NativeRoom[T], mode: UInt8) raises -> Room[T]:
+        if mode == 0:
+            return Room[T](0, 0)
         comptime alignment = align_of[T]()
         comptime if alignment > 16:
             raise Error("GPU room alignment exceeds 16 bytes")

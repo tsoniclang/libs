@@ -1,8 +1,31 @@
-import { Gpu } from "gpu:core";
+import { Gpu, line } from "gpu:core";
+
+async function faultBeforeBarrier(gpu: Gpu): Task<void> {
+    const values = gpu.empty<uint32>(32);
+    gpu.each(32, at => at.set(values, 123));
+    gpu.run(line(1, 32), at => {
+        const quotient = uint32(96) / at.index;
+        at.barrier();
+        at.set(values, quotient);
+    });
+    let reported = false;
+    try {
+        await gpu.done();
+    } catch (error) {
+        reported = error.message.contains("division") && error.message.contains("main.ts:7:");
+    }
+    if (!reported) throw new Error("Missing division site before barrier");
+    const result = await values.read();
+    if (result[0] !== 0) throw new Error("Faulting lane did not write zero");
+    for (let i: uint32 = 1; i < 32; i += 1) {
+        if (result[i] !== uint32(96) / i) throw new Error("Lost lane after barrier");
+    }
+}
 
 export async function main(): Task<void> {
     const gpu = await Gpu.first();
     if (gpu === null) throw new Error("No device");
+    await faultBeforeBarrier(gpu);
     const output = gpu.empty<uint32>(1);
     gpu.each(1, at => {
         at.fail("first note");

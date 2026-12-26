@@ -11,6 +11,13 @@ export async function main(): Task<void> {
         if (values[0] !== 1 || values[3] !== 4) throw new Error("Device copy");
     }
     if (devices.count > 1) {
+        const remote = devices[1];
+        const local = remote.empty<uint32>(4);
+        remote.each(4, at => {
+            if (at.has("tiles")) at.set(source, 0);
+            else at.set(local, at.index);
+        });
+        if ((await local.read())[3] !== 3) throw new Error("Inactive foreign device");
         try {
             devices[1].each(4, at => at.set(source, 0));
         } catch (error) {

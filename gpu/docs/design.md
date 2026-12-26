@@ -66,10 +66,12 @@ shared memory before submission. Arithmetic checks precede narrowing.
 
 `each(count, kernel)`, `eachPlane(width, height, kernel)` and
 `eachSpace(width, height, depth, kernel)` take logical extents. Empty work
-executes no kernel. Otherwise the device selects block sizes, rounds up
-the grid and keeps the exact extent in NativeGrid. The generated closure
-enters the body only when all coordinates are in range. Explicit grids
-have no inactive threads. At counts x fastest, then y, then z.
+executes no kernel. For each nonempty axis, the host takes a divisor of
+its length within the device limit and remaining group capacity. The
+group counts times the thread counts give the exact extent, so every
+thread reaches the body, including its barriers and reductions. A prime
+length can require one thread on that axis. Explicit grids also use all
+threads. At counts x fastest, then y, then z.
 
 In `native.ts` the kernel is the last parameter of each launch. The rules
 say `accepts: kernel` and `calls: [during, repeated]`. The compiler supplies
@@ -82,8 +84,11 @@ in capture order. The encoded native type exposes `DeviceType`,
 `Launch.has(name)` queries the selected queue. `Launch.require(name)`
 reports the missing feature before enqueue. Only the package maps a host handle to a typed view or
 shared-memory offset. Values are copied then. Modes distinguish a read
-view from a write and unrestricted cell access. A capture in mode zero
-has no active use on this device. It cannot conflict with any other range. Reject an overlapping
+view from a write and unrestricted cell access. An active dynamic room uses the cells mode (three).
+A run-time choice of buffers lists both possible sources, including through a helper. A capture in mode zero
+has no active memory access on this device. Pass the buffer view without a
+device check, range, retention or queue dependency. Its count remains
+available. Return an empty room at offset zero without reserving storage. Reject an overlapping
 read-only and writable range in the same allocation even through aliases.
 Two disjoint subranges are independent. Reject foreign device memory.
 Dynamic room sizes contribute their aligned byte ranges to this launch.
@@ -108,7 +113,9 @@ neither a host reference count nor an allocator.
 `gpu.buffer<T>(values)` and `write(values)` accept list, array and slice
 through a read-only slice. A transfer to the device snapshots caller
 memory before returning. `empty<T>(count)` initializes all bytes to zero.
-`fill(value)` writes each element in device order. `copyTo(other)` requires
+`fill(value)` writes each element in device order. For a multi-byte value
+the first copy targets one element. The following kernel addresses the
+whole selected part. `copyTo(other)` requires
 equal counts. The same range does no work. A partially overlapping copy
 uses a device temporary. A device-to-device transfer uses peer access
 where available. Otherwise the source queue copies to pinned storage,
@@ -210,7 +217,10 @@ the feature before enqueue. The device page describes `at.has`.
 The algorithms are Tsonic over the same public operations as a client.
 All take a Gpu or Queue as their first input. A function passed to an
 algorithm is selected at the call and is subject to the device rules.
-Each operand belongs to the selected device. Work follows that queue.
+Each accessed operand belongs to the selected device. Work follows that
+queue. A one-element reduction copies the element through the same pairing
+kernel, so it follows preceding writes on that queue and checks the device.
+An empty operation accesses no operand and submits no kernel.
 
 - `map(gpu, from, to, change)` and `zip(gpu, left, right, to, join)` write
   one value per input. Require equal counts and disjoint inputs and output.
@@ -249,7 +259,7 @@ ownership, limits, import edges and public roots. It reads TypeScript
 from TSONIC_ROOT (default ../../tsonic from the package root).
 `test/support/mojo.mjs` is the unchanged globals-js helper for Mojo
 structure checks. All clients in test/host, test/kernel and test/algorithms build for both
-targets. JavaScript runs discovery, numbers and vectors. The remaining
+targets. JavaScript runs discovery, numbers, vectors, conversions and slices. The remaining
 programs require the device. Mojo runs each plus the standalone programs
 in test/native. The wait case uses the Node timers provider. The scripts
 take TSONIC_JS, TSONIC_MOJO_COMMAND, GPU_MOJO (or TSONIC_MOJO),
@@ -262,17 +272,20 @@ Each command has a time, output and memory bound. Node reports each failure and
 continues with independent clients. The command accepts one target
 (--js, --mojo, --native) and names without extensions to restrict a rerun. A native-only
 capability with no corresponding hardware is compiled and recorded as
-unexecuted. Neither the host nor the JavaScript target emulates a GPU.
+unexecuted. Report executed successes, compiled-only programs, failures
+and skipped programs separately. A compiled program with no execution
+does not count as a passed execution. Neither the host nor JavaScript
+emulates a GPU.
 
 | Section | Operations | Owner | Program under test |
 | --- | --- | --- | --- |
 | 3 | first, all, no-device discovery and first program | core, memory | `test/host/discovery.ts`, `test/host/scale.ts` |
-| 5 | each, eachPlane, eachSpace, exact coverage, extent and index order | native, shape, device | `test/host/positions.ts` |
+| 5 | each, eachPlane, eachSpace, exact coverage, extent, index order and complete group operations | native, shape, device | `test/host/positions.ts`, `test/kernel/complete.ts` |
 | 5 | line, plane, space, run, bad dimensions and group limits | shape, native | `test/host/grid.ts` |
 | 6 | buffer, empty, read, readInto, write, fill, list, fixed array and slice | buffer, memory | `test/host/transfers.ts` |
 | 6 | part, copyTo, overlap and invalid bounds | buffer, transfer | `test/host/parts.ts` |
 | 6 | staging, snapshot and pending lifetime | transfer | `test/host/staging.ts` |
-| 6, 9 | done, dropped wait, timer progress, first note and recovery | memory, native | `test/host/waits.ts`, `test/host/errors.ts` |
+| 6, 9 | done, dropped wait, timer progress, first note, a lane fault before a group barrier, source line, post-barrier results and recovery | memory, native | `test/host/waits.ts`, `test/host/errors.ts` |
 | 7 | captured aliases, foreign views, static and dynamic room | native, memory | `test/host/aliases.ts` |
 | 12 | queue, queue.write, mark, reached, after and until | schedule, memory | `test/host/queues.ts` |
 | 12 | record, replay, capture failure and retained operands | schedule | `test/host/recording.ts` |
