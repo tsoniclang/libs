@@ -3,27 +3,29 @@ import { depthMessage, field, maxDepth } from "./path";
 export class Writer {
     out: string;
     path: (uint32 | string)[];
+    pending: uint32 | string;
     indent: uint32;
     unit: string;
 
     constructor(indent: uint32) {
         this.out = "";
         this.path = [];
+        this.pending = uint32(0);
         this.indent = indent;
         this.unit = "";
     }
 
     error(message: string): Error {
         let names: string[] = ["$"];
-        for (const p of this.path) {
-            if (is<string>(p)) names.add(field(p));
-            else names.add(`[${p}]`);
-        }
+        // The first container has no label. The leaf hasn't opened a container.
+        for (let i: uint32 = 1; i < this.path.count; i += 1) names.add(segment(this.path[i]));
+        if (this.path.count !== 0) names.add(segment(this.pending));
         return new Error(names.join("") + " — " + message);
     }
 
     begin(this: mut<Writer>, opening: string): void {
         if (this.path.count === maxDepth) throw this.error(depthMessage);
+        this.path.add(this.pending);
         this.put(opening);
     }
 
@@ -45,8 +47,17 @@ export class Writer {
     }
 
     key(this: mut<Writer>, name: string, label: string, first: boolean): void {
+        this.pending = name;
+        this.label(label, first);
+    }
+
+    leaf(this: mut<Writer>, label: string, first: boolean, text: string): void {
+        this.label(label, first);
+        this.put(text);
+    }
+
+    private label(this: mut<Writer>, label: string, first: boolean): void {
         if (!first) this.put(",");
-        this.path.add(name);
         this.line();
         this.put(label);
         if (this.indent > 0) this.put(" ");
@@ -54,13 +65,18 @@ export class Writer {
 
     element(this: mut<Writer>, index: uint32): void {
         if (index !== 0) this.put(",");
-        this.path.add(index);
+        this.pending = index;
         this.line();
     }
 
-    done(this: mut<Writer>): void { this.path.pop(); }
     end(this: mut<Writer>, closing: string, empty: boolean): void {
+        this.path.pop();
         if (!empty) this.line();
         this.put(closing);
     }
+}
+
+function segment(p: uint32 | string): string {
+    if (is<string>(p)) return field(p);
+    return `[${p}]`;
 }

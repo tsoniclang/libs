@@ -22,27 +22,40 @@ function stringKey(t: TypeAst): boolean { return is<BasicType>(t) && t.name === 
 function kind(name: string, mode: string): string {
     const tag = name === "string" ? stringKind : name === "boolean" ? booleanKind
         : name === "null" ? nullKind : name === "object" ? objectKind : name === "array" ? arrayKind : numberKind;
-    if (mode === "match") return `if(d.tokens[i].kind!==${tag}) return 0;`;
+    if (mode === "match") return `if(d.kinds[i]!==${tag}) return 0;`;
     return `d.require(i,${tag},${quote(name)});`;
+}
+
+// A scalar that cannot fail needs neither a path entry nor a recursive writer.
+function simple(name: string, value: string): string {
+    if (name === "null") return '"null"';
+    if (name === "string") return "quote(" + value + ")";
+    if (name === "boolean") return value + '?"true":"false"';
+    if (name === "int8" || name === "uint8" || name === "int16" || name === "uint16"
+        || name === "int32" || name === "uint32" || name === "int64" || name === "uint64") {
+        return '`${' + value + '}`';
+    }
+    return "";
+}
+
+function leaf(type: TypeAst, value: string): string {
+    if (is<BasicType>(type)) return simple(type.name, value);
+    return "";
 }
 
 function scalar(name: string, mode: string): string {
     const word = name === "string" || name === "boolean" || name === "null";
-    if (!word && name !== "int8" && name !== "uint8" && name !== "int16" && name !== "uint16"
-        && name !== "int32" && name !== "uint32" && name !== "int64" && name !== "uint64"
-        && name !== "float32" && name !== "float64") throw new Error("The compiler supplied an unknown BasicType name for JSON: " + name);
-    if (mode === "write") {
-        if (name === "null") return 'w.put("null");';
-        if (name === "string") return 'w.put(quote(x));';
-        if (name === "boolean") return 'w.put(x?"true":"false");';
-        return 'w.number(`${x}`);';
+    const text = simple(name, "x");
+    if (text === "" && name !== "float32" && name !== "float64") {
+        throw new Error("The compiler supplied an unknown BasicType name for JSON: " + name);
     }
+    if (mode === "write") return text === "" ? 'w.number(`${x}`);' : "w.put(" + text + ");";
     const test = kind(word ? name : "number", mode);
     if (word) {
         if (mode === "match") return test + "return 2;";
         if (name === "null") return test + "return null;";
         if (name === "string") return test + "return d.text(i);";
-        return test + 'return d.tokens[i].data!==0;';
+        return test + 'return d.data[i]!==0;';
     }
     const number = test + `const n=${name}.parse(d.text(i));`;
     if (mode === "match") return number + "return n===null?0:2;";
@@ -57,18 +70,18 @@ function matchChild(type: string, position: string): string {
 function sequence(t: ListType | ArrayType, mode: string, refs: mut<TypeReference[]>): string {
     const element = child(refs, t.element);
     if (mode === "write") return 'w.begin("[");let k:uint32=0;for(const v of x){w.element(k);emit<'
-        + element + '>(w,v);w.done();k+=1;}w.end("]",k===0);';
+        + element + '>(w,v);k+=1;}w.end("]",k===0);';
     let body = kind("array", mode);
     if (is<ArrayType>(t)) {
-        body += `if(d.tokens[i].size!==${t.length})` + (mode === "match" ? 'return 0;' : 'throw d.error(i,"array length");');
+        body += `if(d.sizes[i]!==${t.length})` + (mode === "match" ? 'return 0;' : 'throw d.error(i,"array length");');
     }
     body += "let p=i+1;";
-    if (mode === "match") return body + "let matched=2;while(p<d.tokens[i].after){"
-        + matchChild(element, "p") + "p=d.tokens[p].after;}return matched;";
-    if (is<ListType>(t)) return body + `let a:${element}[]=[];while(p<d.tokens[i].after){a.add(decode<${element}>(d,p));p=d.tokens[p].after;}return move(a);`;
+    if (mode === "match") return body + "let matched=2;while(p<d.after[i]){"
+        + matchChild(element, "p") + "p=d.after[p];}return matched;";
+    if (is<ListType>(t)) return body + `let a:${element}[]=[];while(p<d.after[i]){a.add(decode<${element}>(d,p));p=d.after[p];}return move(a);`;
     let values: string[] = [];
     for (let k: uint32 = 0; k < t.length; k += 1) {
-        body += `const v${k}=decode<${element}>(d,p);p=d.tokens[p].after;`;
+        body += `const v${k}=decode<${element}>(d,p);p=d.after[p];`;
         values.add(`move(v${k})`);
     }
     return body + "return [" + values.join(",") + "];";
@@ -79,8 +92,8 @@ function dictionary(t: MapType, mode: string, refs: mut<TypeReference[]>): strin
     const k = child(refs, t.key);
     const v = child(refs, t.value);
     if (mode === "write") {
-        if (keyed) return `w.begin("{");let first=true;for(const e of x){w.key(e.key,quote(e.key)+":",first);emit<${v}>(w,e.value);w.done();first=false;}w.end("}",first);`;
-        return `w.begin("[");let n:uint32=0;for(const e of x){w.element(n);w.begin("[");w.element(0);emit<${k}>(w,e.key);w.done();w.element(1);emit<${v}>(w,e.value);w.done();w.end("]",false);w.done();n+=1;}w.end("]",n===0);`;
+        if (keyed) return `w.begin("{");let first=true;for(const e of x){w.key(e.key,quote(e.key)+":",first);emit<${v}>(w,e.value);first=false;}w.end("}",first);`;
+        return `w.begin("[");let n:uint32=0;for(const e of x){w.element(n);w.begin("[");w.element(0);emit<${k}>(w,e.key);w.element(1);emit<${v}>(w,e.value);w.end("]",false);n+=1;}w.end("]",n===0);`;
     }
     let body = kind(keyed ? "object" : "array", mode);
     if (mode === "read") body += `let m=new Map<${k},${v}>();`;
@@ -88,17 +101,17 @@ function dictionary(t: MapType, mode: string, refs: mut<TypeReference[]>): strin
         body += "let matched=2;";
         if (!keyed) body += `let seen=new Set<${k}>();`;
     }
-    body += 'let p=i+1;while(p<d.tokens[i].after){';
+    body += 'let p=i+1;while(p<d.after[i]){';
     if (keyed) {
         body += mode === "match" ? matchChild(v, "p") : `m.set(d.key(p),decode<${v}>(d,p));`;
     } else {
         const bad = mode === "match" ? 'return 0;' : 'throw d.error(p,"expected key and value");';
-        body += `if(d.tokens[p].kind!==${arrayKind}||d.tokens[p].size!==2)${bad}const key=p+1;const val=d.tokens[key].after;`;
+        body += `if(d.kinds[p]!==${arrayKind}||d.sizes[p]!==2)${bad}const key=p+1;const val=d.after[key];`;
         if (mode === "match") body += matchChild(k, "key") + matchChild(v, "val")
             + `const a=decode<${k}>(d,key);if(seen.has(a))return 0;seen.add(a);`;
         else body += `let a=decode<${k}>(d,key);if(m.has(a))throw d.error(key,"duplicate map key");m.set(move(a),decode<${v}>(d,val));`;
     }
-    body += 'p=d.tokens[p].after;}';
+    body += 'p=d.after[p];}';
     return body + (mode === "match" ? "return matched;" : "return move(m);");
 }
 
@@ -107,6 +120,7 @@ function object(t: RecordType | ClassType, mode: string, refs: mut<TypeReference
     let body = mode === "write" ? 'w.begin("{");' : kind("object", mode);
     if (mode === "match") body += 'let matched=2;let known:uint32=0;';
     let args: string[] = [];
+    let next = "i+1";
     if (is<ClassType>(t) && mode === "read") {
         if (t.finish) throw new Error("JSON cannot take a finish obligation");
         const ctor: borrow<ConstructorAst | null> = t.construction;
@@ -115,7 +129,8 @@ function object(t: RecordType | ClassType, mode: string, refs: mut<TypeReference
             const a = child(refs, input.type);
             const value = "v" + a;
             const get = nullable(ast(input.type)) ? "find" : "required";
-            body += `let ${value}=decode<${a}>(d,d.${get}(i,${quote(input.name)}));`;
+            body += `const p${a}=d.${get}(i,${quote(input.name)},${next});let ${value}=decode<${a}>(d,p${a});`;
+            next = `d.after[p${a}]`;
             const arg = input.owned ? "move(" + value + ")" : value;
             args.add((input.rest ? "..." : "") + arg);
         }
@@ -126,16 +141,22 @@ function object(t: RecordType | ClassType, mode: string, refs: mut<TypeReference
         const key = quote(f.name);
         if (mode === "write") {
             const first = refs.count === 1 ? "true" : "false";
-            body += `w.key(${key},${quote(key + ":")},${first});emit<${a}>(w,x.${f.name});w.done();`;
+            const text = leaf(ast(f.type), "x." + f.name);
+            const label = quote(key + ":");
+            if (text !== "") body += `w.leaf(${label},${first},${text});`;
+            else body += `w.key(${key},${label},${first});emit<${a}>(w,x.${f.name});`;
         } else if (mode === "match") {
-            body += `const p${a}=d.find(i,${key});if(p${a}!==0)known+=1;` + matchChild(a, "p" + a);
+            body += `const p${a}=d.find(i,${key},${next});if(p${a}!==0)known+=1;` + matchChild(a, "p" + a);
         } else {
             const get = nullable(ast(f.type)) ? "find" : "required";
-            args.add(`${f.name}:decode<${a}>(d,d.${get}(i,${key}))`);
+            body += `const p${a}=d.${get}(i,${key},${next});`;
+            body += `let v${a}=decode<${a}>(d,p${a});`;
+            args.add(`${f.name}:move(v${a})`);
         }
+        next = `d.after[p${a}]`;
     }
     if (mode === "write") return body + (refs.count === 0 ? 'w.end("}",true);' : 'w.end("}",false);');
-    if (mode === "match") return body + 'return known===d.tokens[i].size?matched:1;';
+    if (mode === "match") return body + 'return known===d.sizes[i]?matched:1;';
     return body + 'return {' + args.join(",") + '};';
 }
 
@@ -145,7 +166,7 @@ function union(t: UnionType, mode: string, refs: mut<TypeReference[]>): string {
     let body = "";
     if (t.absent) {
         if (mode === "write") body = 'if(x===null){w.put("null");return;}';
-        else body = `if(d.tokens[i].kind===${nullKind})` + (mode === "match" ? "return 2;" : "return null;");
+        else body = `if(d.kinds[i]===${nullKind})` + (mode === "match" ? "return 2;" : "return null;");
     }
     if (t.members.count === 1 && mode !== "write") {
         const a = child(refs, t.members[0]);
