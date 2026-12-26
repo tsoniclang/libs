@@ -203,7 +203,10 @@ class Scanner {
         return 65536 + (high - 55296) * 1024 + low - 56320;
     }
     text(this: mut<Scanner>): string {
-        this.expect(34);
+        if (this.current !== 34) throw this.error("unexpected token");
+        // plainEnd reads the first unit after the quote.
+        this.at += 1;
+        this.offset += 1;
         let value = "";
         let start = this.at;
         while (true) {
@@ -213,7 +216,11 @@ class Scanner {
             this.current = unsafe(() => unit(this.source, end));
             const c = this.current;
             if (c === 34 || c === 92) {
-                if (end !== start) value += unsafe(() => part(this.source, start, end));
+                if (end !== start) {
+                    const run = unsafe(() => part(this.source, start, end));
+                    if (value === "") value = run;
+                    else value += run;
+                }
                 this.take();
                 if (c === 34) return value;
                 const ch = string.fromCode(this.escape());
@@ -257,7 +264,6 @@ class Scanner {
 
     // Parent links of open containers are the parser stack. No recursive descent.
     value(this: mut<Scanner>): void {
-        this.space();
         const pos = this.offset;
         const c = this.current;
         let kind = numberKind;
@@ -282,18 +288,19 @@ class Scanner {
         }
         const id = this.doc.kinds.count;
         const parent = this.parent;
-        let label = this.doc.sizes[parent];
+        let label: uint32 = 0;
         if (this.hasKey) {
             this.doc.addName(parent, this.key, id);
             label = this.doc.store(this.key);
-        }
+            this.key = "";
+            this.hasKey = false;
+        } else label = this.doc.sizes[parent];
         this.doc.append(kind, data, pos, parent, label);
-        this.key = "";
-        this.hasKey = false;
         if (c === 123 || c === 91) this.parent = id;
     }
 
     scan(this: mut<Scanner>): void {
+        this.space();
         this.value();
         while (this.parent !== 0) {
             this.space();
@@ -307,7 +314,8 @@ class Scanner {
                 this.parent = this.doc.parents[p];
                 continue;
             }
-            if (this.doc.sizes[p] !== 0) {
+            const hasEntries = this.doc.sizes[p] !== 0;
+            if (hasEntries) {
                 this.expect(44);
                 this.space();
             }
@@ -315,9 +323,10 @@ class Scanner {
                 const key = this.text();
                 this.key = key;
                 this.hasKey = true;
-                if (this.doc.find(p, this.key, 0) !== 0) throw this.error("duplicate name");
+                if (hasEntries && this.doc.find(p, this.key, 0) !== 0) throw this.error("duplicate name");
                 this.space();
                 this.expect(58);
+                this.space();
             }
             this.value();
         }
