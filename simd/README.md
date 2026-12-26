@@ -1,4 +1,8 @@
-# Tsonic vectors and masks
+# @tsonic/simd
+
+Use Node 26.13.1 or later in the 26 series on Linux x64 with glibc or macOS 13.5 or later on Apple silicon. Keep optional dependencies enabled so npm can select the native compiler. [Set up the project](https://github.com/tsoniclang/tsonic/blob/main/docs/handbook/start/install.md).
+
+`npm install @tsonic/simd`
 
 Install `@tsonic/simd` with npm in a Tsonic project for JavaScript or Mojo.
 

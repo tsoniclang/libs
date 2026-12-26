@@ -1,9 +1,15 @@
-# Tsonic GPU library
+# @tsonic/gpu
+
+Use Node 26.13.1 or later in the 26 series on Linux x64 with glibc or macOS 13.5 or later on Apple silicon. Keep optional dependencies enabled so npm can select the native compiler. [Set up the project](https://github.com/tsoniclang/tsonic/blob/main/docs/handbook/start/install.md).
+
+`npm install @tsonic/gpu`
 
 `gpu:core` supplies queues, buffers, grids and the operations of a thread.
 `gpu:core` also exports `Vector` and `Mask` from `@tsonic/simd`.
 `gpu:math` supplies scalar operations. `gpu:algorithms` supplies
 map, zip, reduce, sum, min, max, scan, filter, sort, transpose and multiply.
+
+GPU execution requires a compatible Linux machine. It is unavailable on macOS.
 
 ## Mojo
 
@@ -56,17 +62,8 @@ Awaiting `read` waits for that work and returns the result on the host.
 
 ## JavaScript
 
-Install the local package with `npm install /absolute/path/to/libs/gpu`
+Install the package with `npm install @tsonic/gpu`
 in a Tsonic JavaScript project. The JavaScript compiler checks kernels.
 The JavaScript runtime provides CPU math and vectors. Device discovery
 returns `null` from `Gpu.first()` and an empty list from `Gpu.all()`.
 Use a CPU implementation in that branch to run without a GPU.
-
-## Development
-
-Set the compiler, runtime, provider and lock paths described under
-[Tests](docs/design.md#tests), then run `npm test` in this directory.
-For one installed client run `node test/support/run.mjs --mojo host/scale`.
-Run `node test/support/run.mjs --cost` to compare eleven algorithms with
-[handwritten Mojo](docs/design.md#performance-checks) on the same GPU.
-See [device operations](docs/kernel.md) for the restrictions inside kernels.
