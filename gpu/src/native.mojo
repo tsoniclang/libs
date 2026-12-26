@@ -48,10 +48,12 @@ struct Launch(Movable):
         self.queue.state[].places[id] = text
 
     def encode[T: Movable & Deinitable, //](mut self, value: NativeBuffer[T], mode: UInt8) raises -> View[T]:
+        if mode == 0:
+            return value.view()
         var allocation = value.allocation
         if self.queue.ctx().device().id != allocation[].home.ctx().device().id:
             raise Error("GPU capture belongs to a different device")
-        if mode != 0 and value.count != 0:
+        if value.count != 0:
             var item = _Range(allocation, value.start, value.start + value.count, mode)
             for prior in self._uses:
                 if prior.conflicts(item):
@@ -63,6 +65,8 @@ struct Launch(Movable):
         return value.view()
 
     def encode[T: Movable & Deinitable, //](mut self, value: NativeRoom[T], mode: UInt8) raises -> Room[T]:
+        if mode == 0:
+            return Room[T](0, 0)
         comptime alignment = align_of[T]()
         comptime if alignment > 16:
             raise Error("GPU room alignment exceeds 16 bytes")

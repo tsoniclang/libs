@@ -82,8 +82,11 @@ in capture order. The encoded native type exposes `DeviceType`,
 `Launch.has(name)` queries the selected queue. `Launch.require(name)`
 reports the missing feature before enqueue. Only the package maps a host handle to a typed view or
 shared-memory offset. Values are copied then. Modes distinguish a read
-view from a write and unrestricted cell access. A capture in mode zero
-has no active use on this device. It cannot conflict with any other range. Reject an overlapping
+view from a write and unrestricted cell access. An active dynamic room uses the cells mode (three).
+A run-time choice of buffers lists both possible sources, including through a helper. A capture in mode zero
+has no active memory access on this device. Pass the buffer view without a
+device check, range, retention or queue dependency. Its count remains
+available. Return an empty room at offset zero without reserving storage. Reject an overlapping
 read-only and writable range in the same allocation even through aliases.
 Two disjoint subranges are independent. Reject foreign device memory.
 Dynamic room sizes contribute their aligned byte ranges to this launch.
