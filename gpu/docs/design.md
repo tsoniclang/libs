@@ -300,6 +300,7 @@ emulates a GPU.
 | 15 | map, zip, reduce, sum, min, max and scan | algorithms/linear | `test/algorithms/linear.ts` |
 | 15 | filter, sort, stable ties and empty input | algorithms/order | `test/algorithms/order.ts` |
 | 15 | multiply, transpose, Grid2, Grid3 and non-square edges | algorithms/matrix | `test/algorithms/matrix.ts` |
+| 15 | three matrix products with SwiGLU and ReLU in the handbook layer, each value within 0.00001 of the reference | algorithms/matrix, algorithms/linear, math | `test/algorithms/layer.ts` |
 
 The accepted forms and refusals for language features have their own
 shared compiler corpus. The package tests check resulting behavior.
