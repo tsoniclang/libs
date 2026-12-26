@@ -94,8 +94,10 @@ scatter indices observe the last write in lane order.
 `test/values.ts` checks all twelve kinds, widths across native blocks,
 slice offsets and boundaries, an unchanged output after a failed store,
 wraparound, both mask directions, casts and order of reduction. Run
-`test/lanes.ts` with the address sanitizer on Mojo as well to check
-masked loads at the end of an allocation.
+`test/lanes.ts` with the
+[host memory check](https://github.com/tsoniclang/tsonic-mojo/blob/main/docs/design/lld/08-tests.md#memory-checks)
+on Mojo as well. Linux checks masked loads at the end of an allocation
+with AddressSanitizer. macOS checks for leaks at exit.
 `test/lanes.ts` checks bit operations, shifts, both saturation directions,
 permutations, masks, repeated positions, failed writes and active offsets.
 `test/access.ts` checks acknowledgement at all six calls.

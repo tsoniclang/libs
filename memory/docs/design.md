@@ -28,7 +28,9 @@ defines a recovery path for exhaustion of the process heap.
 `test/run.mjs` installs this package and the separate pointers package
 in temporary applications and runs the programs under `test/cases`.
 Programs in `test/refused` must give the stated diagnostics. Use both
-the optimized native build and address checks. The comparison under
+the optimized native build and the
+[host memory check](https://github.com/tsoniclang/tsonic-mojo/blob/main/docs/design/lld/08-tests.md#memory-checks).
+The comparison under
 `test/cost` fills unfilled storage and checks the same total on each
 target against a direct loop. Compare the same 4,096-element list of
 uint32 values twice, once using unfilled space and once after a resize
@@ -36,3 +38,8 @@ filled with zeroes. On JavaScript the handwritten controls are an array
 with empty slots and an array filled with zeroes. Time initialization
 along with the same user writes and checksum in each case. The runner
 also accepts the arena comparison from the pointers package.
+
+The JavaScript limit for both `words` and `zeroed` is 1.5 times the
+handwritten loop. Tsonic wraps each addition to uint32. The handwritten
+loop adds JavaScript numbers. In `zeroed`, Tsonic grows an empty list
+and the handwritten program constructs a sized array.

@@ -232,7 +232,9 @@ input in an error.
 The complete test run inspects the checked calls in successful installed
 clients using the shared JavaScript target reader. The default run uses
 JavaScript. Setting `TSONIC_DRIVER` selects the Mojo installed client driver
-and runs both an optimized build and one with the address checker. Each
+and runs both an optimized build and one with the
+[host memory check](https://github.com/tsoniclang/tsonic-mojo/blob/main/docs/design/lld/08-tests.md#memory-checks).
+Each
 run uses a fresh folder and checks all results, status codes and resolved
 public calls independently. Successful programs have empty output. A
 refusal requires build exit status 1 and the same diagnostic on both

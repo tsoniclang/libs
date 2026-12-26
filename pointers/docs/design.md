@@ -48,8 +48,9 @@ never outlives it. A pointer cannot be sent to another thread.
 ## Checks
 
 `../memory/test/run.mjs` builds installed clients from `test/cases` and
-`test/refused`. Include checked native runs and refusal at import on
-JavaScript. A client allocator tracks every allocation and release, and
+`test/refused`. Apply the
+[host memory check](https://github.com/tsoniclang/tsonic-mojo/blob/main/docs/design/lld/08-tests.md#memory-checks)
+and check refusal at import on JavaScript. A client allocator tracks every allocation and release, and
 two lists share a bounded arena. It keeps the current count in the first
 word and updates that word through a pointer. No call overlaps another,
 and the pointer prevents sharing the arena across threads. One failed
