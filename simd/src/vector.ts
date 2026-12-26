@@ -2,6 +2,7 @@ type Numeric = int8 | int16 | int32 | int64 | uint8 | uint16 | uint32 | uint64 |
 
 declare class Packed<T extends Numeric, N extends comptime<uint32>> implements Plain, ImplicitlyCopyable {
     constructor(values: T[N], kind: uint8);
+    lane(index: uint32): T;
     lanes(): T[N];
     plus(other: Packed<T, N>): T[N];
     minus(other: Packed<T, N>): T[N];
@@ -19,6 +20,16 @@ declare function loaded<T extends Numeric, N extends comptime<uint32>>(
 
 function range(total: uint32, start: uint32, count: uint32): void {
     if (start > total || count > total - start) throw new Error("The vector exceeds the slice");
+}
+
+function indices(total: uint32, lanes: Slice<uint32>): void {
+    for (const index of lanes) if (index >= total) throw new Error("The position exceeds the slice");
+}
+
+function activeRange(total: uint32, start: uint32, bits: Slice<uint8>): void {
+    for (let i: uint32 = 0; i < bits.count; i += 1) {
+        if (bits[i] !== 0 && (start > total || i >= total - start)) throw new Error("The mask exceeds the slice");
+    }
 }
 
 function storage<T extends Numeric>(zero: T): uint8 {
@@ -63,7 +74,18 @@ export class Mask<N extends comptime<uint32>> implements Plain, ImplicitlyCopyab
     }
 
     get(index: uint32): boolean {
-        return this.packed.lanes()[index] !== 0;
+        if (index >= N) return this.packed.lanes()[index] !== 0;
+        return unsafe(() => this.packed.lane(index)) !== 0;
+    }
+
+    any(): boolean { return this.count() !== 0; }
+    all(): boolean { return this.count() === N; }
+
+    count(): uint32 {
+        const bits = this.bytes();
+        let total: uint32 = 0;
+        for (const bit of bits) if (bit !== 0) total += 1;
+        return total;
     }
 
     bytes(): uint8[N] {
@@ -103,10 +125,91 @@ export class Vector<T extends Numeric, N extends comptime<uint32>> implements Pl
         unsafe(() => this.packed.store(values, start));
     }
 
+    static gather<U extends Numeric, M extends comptime<uint32>>(
+        source: Slice<U>, positions: Vector<uint32, M>
+    ): Vector<U, M> {
+        indices(source.count, positions.lanes());
+        return unsafe(() => Vector.gatherAt<U, M>(source, positions));
+    }
+
+    static gatherAt<U extends Numeric, M extends comptime<uint32>>(
+        source: Slice<U>, positions: Vector<uint32, M>
+    ): Vector<U, M> {
+        const lanes = positions.lanes();
+        let result = new U[M]();
+        for (let i: uint32 = 0; i < M; i += 1) result[i] = unsafe(() => source[lanes[i]]);
+        return new Vector<U, M>(result);
+    }
+
+    scatter(destination: mut<Slice<T>>, positions: Vector<uint32, N>): void {
+        indices(destination.count, positions.lanes());
+        unsafe(() => this.scatterAt(destination, positions));
+    }
+
+    scatterAt(destination: mut<Slice<T>>, positions: Vector<uint32, N>): void {
+        const lanes = positions.lanes();
+        const values = this.lanes();
+        for (let i: uint32 = 0; i < N; i += 1) unsafe(() => destination[lanes[i]] = values[i]);
+    }
+
+    static maskedLoad<U extends Numeric, M extends comptime<uint32>>(
+        source: Slice<U>, start: uint32, mask: Mask<M>, fallback: Vector<U, M>
+    ): Vector<U, M> {
+        activeRange(source.count, start, mask.bytes());
+        return unsafe(() => Vector.maskedLoadAt<U, M>(source, start, mask, fallback));
+    }
+
+    static maskedLoadAt<U extends Numeric, M extends comptime<uint32>>(
+        source: Slice<U>, start: uint32, mask: Mask<M>, fallback: Vector<U, M>
+    ): Vector<U, M> {
+        const bits = mask.bytes();
+        let values = fallback.lanes();
+        for (let i: uint32 = 0; i < M; i += 1) {
+            if (bits[i] !== 0) values[i] = unsafe(() => source[start + i]);
+        }
+        return new Vector<U, M>(values);
+    }
+
+    maskedStore(destination: mut<Slice<T>>, start: uint32, mask: Mask<N>): void {
+        activeRange(destination.count, start, mask.bytes());
+        unsafe(() => this.maskedStoreAt(destination, start, mask));
+    }
+
+    maskedStoreAt(destination: mut<Slice<T>>, start: uint32, mask: Mask<N>): void {
+        const bits = mask.bytes();
+        const values = this.lanes();
+        for (let i: uint32 = 0; i < N; i += 1) {
+            if (bits[i] !== 0) unsafe(() => destination[start + i] = values[i]);
+        }
+    }
+
+    shuffle(positions: uint32[N]): Vector<T, N> {
+        const source = this.lanes();
+        let result = new T[N]();
+        for (let i: uint32 = 0; i < N; i += 1) result[i] = source[positions[i]];
+        return new Vector<T, N>(result);
+    }
+
+    shuffle(other: Vector<T, N>, positions: uint32[N]): Vector<T, N> {
+        const a = this.lanes();
+        const b = other.lanes();
+        let result = new T[N]();
+        for (let i: uint32 = 0; i < N; i += 1) {
+            const p = positions[i];
+            result[i] = p < N ? a[p] : b[p - N];
+        }
+        return new Vector<T, N>(result);
+    }
+
     count(): uint32 { return N; }
 
     get(index: uint32): T {
-        return this.packed.lanes()[index];
+        if (index >= N) return this.packed.lanes()[index];
+        return unsafe(() => this.packed.lane(index));
+    }
+
+    lanes(): T[N] {
+        return this.packed.lanes();
     }
 
     static [operators.add]<U extends Numeric, M extends comptime<uint32>>(

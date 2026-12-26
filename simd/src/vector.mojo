@@ -46,6 +46,9 @@ struct Packed[T: TrivialRegisterPassable, N: Int](ImplicitlyCopyable):
     def __init__(out self, *, copy: Self):
         self._data = copy._data.copy()
 
+    def lane(self, index: UInt32) -> Self.T:
+        return Pointer(to=self._data).unsafe_bitcast[Self.T]()[unsafe_offset=Int(index)]
+
     def lanes(self) -> Array[Self.T, Self.N]:
         return self._data.copy()
 

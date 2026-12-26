@@ -1,5 +1,5 @@
 {
     "name": "@tsonic/simd",
     "targets": ["js", "mojo"],
-    "internal": ["vector"]
+    "internal": ["vector", "whole"]
 }

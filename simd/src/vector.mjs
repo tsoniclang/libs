@@ -26,6 +26,7 @@ export class Packed {
         const offset = values.start + start;
         for (let i = 0; i < self.data.length; i++) values.data[offset + i] = self.data[i];
     }
+    static lane(self, index) { return self.data[index]; }
     static lanes(self) { return self.data.slice(); }
     static plus(self, other) { return self.data.map((x, i) => x + other.data[i]); }
     static minus(self, other) { return self.data.map((x, i) => x - other.data[i]); }
