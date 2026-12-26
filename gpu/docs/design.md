@@ -28,7 +28,7 @@ device primitive exists.
 
 | Files | Owner | Imports within the package |
 | --- | --- | --- |
-| `core.ts` | gpu:core exports, device discovery, Gpu and Queue | buffer, device, memory, native, shape, transfer, vector |
+| `core.ts` | gpu:core exports, device discovery, Gpu and Queue | buffer, device, memory, native, schedule, shape, transfer, vector |
 | `shape.ts`, `shape.rules.json`, `shape.mojo`, `shape.mjs` | Triple, Grid, line, plane, space, native launch shape | none |
 | `memory.ts`, `memory.rules.json`, `memory.mojo`, `memory.mjs` | NativeQueue, NativeBuffer, NativeRoom, Note, typed device views, basic copies and waits | shape |
 | `buffer.ts` | Buffer, Room and their checked host operations | memory, transfer |
@@ -145,12 +145,21 @@ No polling, dedicated thread or device-wide synchronization is needed.
 Dropping a waiter leaves the worker responsible for the transfer
 and release. Its completion cannot write into a departed caller.
 
+A mark records the device event and an ordinal. Errors between marks
+occupy successive snapshots only when there have been launches. Taking
+a wait removes the snapshots up to that ordinal in submission order.
+A mark without a waiter therefore loses no earlier error, and waiting
+again cannot repeat an error. A read or done takes all earlier snapshots.
+
 A stream has a zeroed error slot. `noted(at, code, place)` uses the first
 successful atomic claim. Only that thread writes the place. The compiler
 continues with a zero read, zero quotient or omitted store. A source
 message, file and line belong to the entry for the place. A wait orders
 a copy of the note and a reset ahead of later work. After completion the
 first error becomes a task failure. Later work uses the cleared slot.
+The note code distinguishes an index (1), integer division by zero (2),
+an explicit failure (3), an invalid lane (4), numeric overflow or an
+invalid shift (5), and an invalid conversion (6).
 No device abort, exception unwinding or poisoned device follows a bad
 index, zero divisor or explicit failure.
 
@@ -159,15 +168,29 @@ index, zero divisor or explicit failure.
 `queue.mark()` records a point, `after(mark)` inserts a dependency without
 blocking the host, and `await mark.reached()` waits for that point.
 `await first.until(second)` returns nanoseconds of the same device.
-Use a one-thread device-clock read where a shared nanosecond clock exists.
+On CUDA a single thread reads the NVIDIA global timer in nanoseconds,
+then the stream copies that value into pinned memory before the event.
+The other devices lack that clock here. Time across devices or backwards
+in time is an error.
 MAX 26.8 events carry no timestamps. With no usable clock the timing flag
 is false. A request for unsupported timing fails before submission.
 
 `gpu.record(queue => ...)` calls the author once with a queue recording
 commands. The returned steps retain captured values and allocation
 ownership. `gpu.replay(steps)` submits the graph on this device. Check
-the device at replay. An error during capture releases the incomplete
-graph and leaves the queue usable.
+the device at replay. [MAX DeviceGraphBuilder](https://max.modular.com/api/mojo/max/gpu/host/device_graph/DeviceGraphBuilder/)
+supplies a recording context, scoped to the callback. Tsonic captures
+the supplied queue in a no-argument callback. Runs and copies submit
+through the recording context. Allocations and snapshots use the ordinary
+context. MAX 26.8 on CUDA executes a host-to-device copy made during
+recording immediately. Only private immutable device scratch may take
+that eager copy. A recorded kernel copies from scratch to the user buffer
+on each replay. Device-only copies and fills use the same recorded byte
+kernel. The graph retains input and output buffers and copy temporaries. A replay on another queue of the same device inserts a
+dependency in each direction around the recorded stream. Nested recording,
+host waits, or a transfer between devices during recording is an error.
+An error during capture releases the incomplete graph and leaves the
+queue usable. Recording uses the MAX implementation on CUDA and HIP.
 
 `gpu.limits` reports maximum group dimensions, thread dimensions, total
 threads per group, shared bytes per group and device memory. Its fields
@@ -200,7 +223,8 @@ and y. Neither operation requires matrix units.
 
 `test/support/install.mjs` prepares a fresh project root. It copies the npm
 files to node_modules/@tsonic/gpu, and the same sources with the Mojo
-target to .pixi/envs/default/share/tsonic/gpu. Neither copy follows
+target to .pixi/envs/default/share/tsonic/gpu. The package marker, Mojo command and standard library point to the selected
+TSONIC_MOJO or GPU_MOJO installation. Neither copy follows
 subsequent changes in the working tree.
 
 `test/support/run.mjs` builds against the installed package and checks

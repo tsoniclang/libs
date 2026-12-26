@@ -58,6 +58,8 @@ struct Launch(Movable):
                     raise Error("Overlapping GPU read and write captures")
             self._uses.append(item)
             allocation[].remember(self.queue)
+            self.queue.hold(allocation[].storage)
+            self.queue.order(allocation[].home)
         return value.view()
 
     def encode[T: Movable & Deinitable, //](mut self, value: NativeRoom[T], mode: UInt8) raises -> Room[T]:
@@ -72,7 +74,9 @@ struct Launch(Movable):
         return Room[T](UInt32(offset), value.count)
 
     def enqueue[F: (def() -> None) & RegisterPassable & ImplicitlyCopyable, //](self, kernel: F) raises where not conforms_to(F, DevicePassable):
-        var ctx = self.queue.ctx()
+        var ctx = self.queue.target()
+        if not self.queue.state[].recording:
+            self.queue.state[].dirty = True
         ctx.enqueue_closure(
             kernel, grid_dim=self.grid.groups.dim(), block_dim=self.grid.threads.dim(),
             shared_mem_bytes=self._shared

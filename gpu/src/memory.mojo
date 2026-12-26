@@ -1,3 +1,4 @@
+from max.gpu import global_idx
 from .shape import Triple
 from tsonic_runtime.loop import Loop
 from tsonic_runtime.task import Pending, Work
@@ -31,16 +32,69 @@ struct Room[T: Movable & Deinitable](ImplicitlyCopyable, TrivialRegisterPassable
     var count: UInt32
 
 
+struct Retained(Movable):
+    var owners: List[DeviceContext[]]
+    var buffers: List[DeviceBuffer[DType.uint8]]
+
+    def __init__(out self):
+        self.owners = []
+        self.buffers = []
+
+
+@fieldwise_init
+struct Snapshot(ImplicitlyCopyable):
+    var number: UInt64
+    var slot: HostBuffer[DType.uint32]
+
+
 struct Stream(Movable):
     var ctx: DeviceContext[]
     var slot: DeviceBuffer[DType.uint32]
     var places: Dict[UInt32, String]
+    var pending: List[Snapshot]
+    var number: UInt64
+    var dirty: Bool
+    var recording: Optional[DeviceContext[]]
+    var retained: Retained
 
     def __init__(out self, ctx: DeviceContext[]) raises:
         self.ctx = ctx
         self.slot = ctx.enqueue_create_buffer[.uint32](2)
         ctx.enqueue_memset(self.slot, 0)
         self.places = {}
+        self.pending = []
+        self.number = 0
+        self.dirty = False
+        self.recording = None
+        self.retained = Retained()
+
+    def checkpoint(mut self) raises -> DeviceEvent:
+        if self.recording:
+            raise Error("A GPU recording cannot contain a host wait or mark")
+        if self.dirty:
+            var host = self.ctx.enqueue_create_host_buffer[.uint32](2)
+            self.ctx.enqueue_copy(host, self.slot)
+            self.ctx.enqueue_memset(self.slot, 0)
+            self.number += 1
+            self.pending.append(Snapshot(self.number, host))
+            self.dirty = False
+        var event = self.ctx.create_event()
+        self.ctx.stream().record_event(event)
+        return event
+
+    def collect(mut self, number: UInt64) -> List[Snapshot]:
+        var taken: List[Snapshot] = []
+        if self.number <= number:
+            swap(taken, self.pending)
+        elif len(self.pending) and self.pending[0].number <= number:
+            var rest: List[Snapshot] = []
+            for entry in self.pending:
+                if entry.number <= number:
+                    taken.append(entry)
+                else:
+                    rest.append(entry)
+            self.pending = rest^
+        return taken^
 
 
 struct NativeQueue(ImplicitlyCopyable, Identifiable):
@@ -75,6 +129,10 @@ struct NativeQueue(ImplicitlyCopyable, Identifiable):
             return cuda or hip or metal
         if name == "float64" or name == "atomic64" or name == "atomicFloat" or name == "print":
             return cuda or hip
+        if name == "timing":
+            return cuda
+        if name == "recording":
+            return cuda or hip
         if name == "reach":
             for i in range(DeviceContext.number_of_devices()):
                 if i != Int(ctx.device().id):
@@ -82,6 +140,47 @@ struct NativeQueue(ImplicitlyCopyable, Identifiable):
                     if ctx.device().can_access_peer(peer.device()):
                         return True
         return False
+
+    def target(self) -> DeviceContext[]:
+        if self.state[].recording:
+            return self.state[].recording.unsafe_value()
+        return self.ctx()
+
+    def hold(self, storage: DeviceBuffer[DType.uint8]):
+        if self.state[].recording:
+            self.state[].retained.buffers.append(storage)
+
+    def order(self, home: Self):
+        if self.state[].recording and not (self is home):
+            self.state[].retained.owners.append(home.ctx())
+
+    def copy_in(self, outbuf: DeviceBuffer[DType.uint8], data: HostBuffer[DType.uint8]) raises:
+        if not self.state[].recording:
+            self.ctx().enqueue_copy(outbuf, data)
+            return
+        var frozen = self.ctx().enqueue_create_buffer[.uint8](len(data))
+        self.ctx().enqueue_copy(frozen, data)
+        self.blit(outbuf, frozen)
+
+    def blit(self, outbuf: DeviceBuffer[DType.uint8], source: DeviceBuffer[DType.uint8]) raises:
+        if not self.state[].recording:
+            self.ctx().enqueue_copy(outbuf, source)
+            return
+        self.hold(outbuf)
+        self.hold(source)
+        var target = outbuf
+        var dst = target.unsafe_ptr().unsafe_origin_cast[MutUntrackedOrigin]()
+        var src = source.unsafe_ptr().unsafe_origin_cast[ImmUntrackedOrigin]()
+        var bytes = UInt64(len(outbuf))
+        var stride = UInt64(len(source))
+        var groups = min(65535, (len(outbuf) + 255) // 256)
+        var step = UInt64(groups * 256)
+        def copy_bytes() {var}:
+            var i = UInt64(global_idx.x)
+            while i < bytes:
+                dst[unsafe_offset=Int(i)] = src[unsafe_offset=Int(i % stride)]
+                i += step
+        self.target().enqueue_closure(copy_bytes, grid_dim=groups, block_dim=256)
 
     def note(self) -> Note:
         return Note(self.state[].slot.unsafe_ptr().unsafe_origin_cast[MutUntrackedOrigin]())
@@ -159,7 +258,8 @@ def allocate[T: Movable & Deinitable](queue: NativeQueue, count: UInt32) raises 
 
 def empty[T: Movable & Deinitable](queue: NativeQueue, count: UInt32) raises -> NativeBuffer[T]:
     var buffer = allocate[T](queue, count)
-    queue.ctx().enqueue_memset(buffer.allocation[].storage, 0)
+    queue.hold(buffer.allocation[].storage)
+    queue.target().enqueue_memset(buffer.allocation[].storage, 0)
     return buffer
 
 
@@ -197,7 +297,8 @@ def writeTo[T: Movable & Deinitable, //](queue: NativeQueue, buffer: NativeBuffe
         var host = queue.ctx().enqueue_create_host_buffer[.uint8](bytes)
         unsafe_memcpy(dest=host.unsafe_ptr().unsafe_bitcast[T](), src=values.unsafe_ptr(), count=len(values))
         buffer.allocation[].remember(queue)
-        queue.ctx().enqueue_copy(buffer.bytes(), host)
+        queue.order(buffer.allocation[].home)
+        queue.copy_in(buffer.bytes(), host)
 
 
 def write[T: Movable & Deinitable, //](buffer: NativeBuffer[T], values: Span[T, _]) raises:
@@ -206,22 +307,24 @@ def write[T: Movable & Deinitable, //](buffer: NativeBuffer[T], values: Span[T, 
 
 struct Completion(Movable):
     var event: DeviceEvent
-    var slot: HostBuffer[DType.uint32]
+    var entries: List[Snapshot]
     var places: Dict[UInt32, String]
 
     def __init__(out self, queue: NativeQueue) raises:
-        var ctx = queue.ctx()
-        self.slot = ctx.enqueue_create_host_buffer[.uint32](2)
-        ctx.enqueue_copy(self.slot, queue.state[].slot)
-        ctx.enqueue_memset(queue.state[].slot, 0)
-        self.event = ctx.create_event()
-        ctx.stream().record_event(self.event)
+        var event = queue.state[].checkpoint()
+        self = Self(queue, event, queue.state[].number)
+
+    def __init__(out self, queue: NativeQueue, event: DeviceEvent, number: UInt64):
+        self.event = event
+        self.entries = queue.state[].collect(number)
         self.places = queue.state[].places.copy()
 
     def wait(self) raises:
         self.event.synchronize()
-        var code = self.slot[0]
-        if code != 0:
+        for entry in self.entries:
+            var code = entry.slot[0]
+            if code == 0:
+                continue
             var message = String("GPU failure")
             if code == 1:
                 message = "GPU index out of range"
@@ -229,8 +332,12 @@ struct Completion(Movable):
                 message = "GPU division by zero"
             elif code == 4:
                 message = "Invalid GPU lane"
-            if self.slot[1] in self.places:
-                message += String(" at ", self.places[self.slot[1]])
+            elif code == 5:
+                message = "GPU numeric overflow or invalid shift"
+            elif code == 6:
+                message = "Invalid GPU conversion"
+            if entry.slot[1] in self.places:
+                message += String(" at ", self.places[entry.slot[1]])
             raise Error(message)
 
 
@@ -255,6 +362,8 @@ def _into[T: Movable & Deinitable, //](buffer: NativeBuffer[T], var values: List
     if len(values) != Int(buffer.count):
         raise Error("GPU read length does not match the buffer")
     var queue = buffer.allocation[].home
+    if queue.state[].recording:
+        raise Error("A GPU recording cannot contain a read")
     var bytes = size[T](buffer.count)
     var host = queue.ctx().enqueue_create_host_buffer[.uint8](max(1, bytes))
     if bytes:

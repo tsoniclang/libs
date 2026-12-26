@@ -10,11 +10,17 @@ from .memory import Completion, NativeBuffer, NativeQueue, size
 def fill[T: Movable & Deinitable, //](buffer: NativeBuffer[T], value: T) raises:
     if size[T](buffer.count) == 0:
         return
-    var ctx = buffer.allocation[].home.ctx()
+    var queue = buffer.allocation[].home
+    if queue.state[].recording:
+        var snap = queue.ctx().enqueue_create_host_buffer[.uint8](size_of[T]())
+        unsafe_memcpy(dest=snap.unsafe_ptr(), src=Pointer(to=value).unsafe_bitcast[UInt8](), count=size_of[T]())
+        queue.copy_in(buffer.bytes(), snap)
+        return
+    var ctx = queue.ctx()
     comptime if size_of[T]() == 1:
         ctx.enqueue_memset(buffer.bytes(), Pointer(to=value).unsafe_bitcast[UInt8]()[])
     else:
-        var host = ctx.enqueue_create_host_buffer[.uint8](size_of[T]())
+        var host = queue.ctx().enqueue_create_host_buffer[.uint8](size_of[T]())
         unsafe_memcpy(dest=host.unsafe_ptr(), src=Pointer(to=value).unsafe_bitcast[UInt8](), count=size_of[T]())
         var first = buffer.bytes().create_sub_buffer[.uint8](0, size_of[T]())
         ctx.enqueue_copy(first, host)
@@ -41,14 +47,19 @@ def copyTo[T: Movable & Deinitable, //](source: NativeBuffer[T], destination: Na
     var to_ctx = to_queue.ctx()
     var src = source.bytes()
     var dst = destination.bytes()
+    if to_queue.state[].recording and from_ctx != to_ctx:
+        raise Error("Recorded copies must use a single queue")
     if (
         (source.allocation is destination.allocation)
         and source.start < destination.start + source.count
         and destination.start < source.start + source.count
     ):
         var tmp = from_ctx.enqueue_create_buffer[.uint8](bytes)
-        from_ctx.enqueue_copy(tmp, src)
-        from_ctx.enqueue_copy(dst, tmp)
+        to_queue.blit(tmp, src)
+        to_queue.blit(dst, tmp)
+        return
+    if from_ctx == to_ctx:
+        to_queue.blit(dst, src)
         return
     if from_ctx.device().id != to_ctx.device().id:
         if not to_ctx.device().can_access_peer(from_ctx.device()):
@@ -121,7 +132,8 @@ def stageWrite[T: Movable & Deinitable, //](buffer: NativeBuffer[T], values: Sta
     values._check(buffer)
     if size[T](buffer.count):
         values._storage[].issued = True
-        values._storage[].home.ctx().enqueue_copy(buffer.bytes(), values._storage[].data)
+        var home = values._storage[].home
+        home.copy_in(buffer.bytes(), values._storage[].data)
 
 
 @fieldwise_init
@@ -139,6 +151,8 @@ struct _StageRead[T: Movable & Deinitable](Work):
 def _staged[T: Movable & Deinitable, //](buffer: NativeBuffer[T], var values: Staging[T]) raises -> _StageRead[T]:
     values._check(buffer)
     var queue = buffer.allocation[].home
+    if queue.state[].recording:
+        raise Error("A GPU recording cannot contain a read")
     if size[T](buffer.count):
         queue.ctx().enqueue_copy(values._storage[].data, buffer.bytes())
     return _StageRead[T](Completion(queue), values^)
