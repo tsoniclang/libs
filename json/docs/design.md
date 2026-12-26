@@ -129,7 +129,12 @@ units from the start. The other counts UTF-16 units for diagnostics.
 `unit(text, at)` returns an ASCII code directly, 128 for the end, or a
 base plus the number of platform units in one non-ASCII scalar. The base
 is 128 for one UTF-16 unit and 132 for two. In JavaScript a supplementary
-character therefore gives 134. In Mojo it gives 136. Advance the cursor
+character therefore gives 134. In Mojo it gives 136. Only a verified
+high and low pair counts as two JavaScript units. A direct JavaScript
+caller must supply well-formed text. As a robustness check, scanning a
+truncated string ending with a raw high surrogate still stops at the
+actual end of that input. This does not change the validation of JSON
+escape sequences. Advance the cursor
 once per scalar, including on a malformed escape. The scanner is the only
 owner of the cursor. `part(text, from, to)` copies or borrows the original
 substring for a complete number or unescaped run. Only the returned
