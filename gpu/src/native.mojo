@@ -1,6 +1,6 @@
 from std.builtin.device_passable import DevicePassable
-from std.memory import ArcPointer
-from std.sys import align_of
+from std.memory import ArcPointer, unsafe_memcpy
+from std.sys import align_of, size_of
 from .shape import Grid, NativeGrid, Triple, explicit, automatic
 from .memory import Allocation, NativeBuffer, NativeQueue, NativeRoom, Note, Room, View, size
 from .device import At
@@ -20,6 +20,26 @@ struct _Range(ImplicitlyCopyable):
             and other.start < self.finish
             and ((self.mode == 1) != (other.mode == 1))
         )
+
+
+# The launch closure requires register-passable values. Only flat device data enters here.
+def _width(n: Int) -> Int:
+    var result = 1
+    while result < n:
+        result *= 2
+    return result
+
+
+struct DeviceCapture[T: Copyable & Deinitable](ImplicitlyCopyable, TrivialRegisterPassable):
+    var bits: SIMD[DType.uint64, _width((size_of[Self.T]() + 7) // 8)]
+
+    def __init__(out self, value: Self.T):
+        self.bits = 0
+        unsafe_memcpy(dest=Pointer(to=self.bits).unsafe_bitcast[Self.T](), src=Pointer(to=value), count=1)
+
+    @always_inline
+    def value(self) -> Self.T:
+        return Pointer(to=self.bits).unsafe_bitcast[Self.T]()[].copy()
 
 
 struct Launch(Movable):
