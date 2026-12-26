@@ -73,7 +73,7 @@ Opening another container reports its path and "nested more than 1000 deep".
 
 ## Testing
 
-Put `libs`, `tsonic` and `tsonic-js` beside one another. Use the build host of the compiler for the full run. Run `npm test` in `libs/json` with `tsonic-js` on your path, or set `TSONIC_JS` to its `dist/start.mjs`.
+Put `libs`, `tsonic` and `tsonic-js` beside one another. Use the build host of the compiler for the full run. In `libs/json`, run `npm install --no-save tsonic @tsonic/javascript` and `npm test`. Each project runs `tsonic build js` under `.temp` so the launcher finds the installed compiler. To use a local JavaScript build instead, set `TSONIC_JS` to the absolute path of its `dist/start.mjs` file.
 
 Each case in `test/cases` builds and runs as a separate client, including the example above. The full run checks the [documented signatures](docs/design.md#package-boundary) and resolved client calls to all three declarations. Each case in `test/refused` must report its expected diagnostic. To run individual clients without checking the full set, use `npm test -- paths objects`. If the repositories are elsewhere, set `TSONIC_ROOT` to the compiler checkout and `TSONIC_USES` to `test/support/uses.mjs` of the JavaScript target.
 
