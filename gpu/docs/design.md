@@ -36,7 +36,7 @@ device primitive exists.
 | `native.ts`, `native.rules.json`, `native.mojo`, `native.mjs` | kernel input boundary, launch, access and feature requirements | shape, memory, device |
 | `schedule.ts`, `schedule.rules.json`, `schedule.mojo`, `schedule.mjs` | marks, queue dependencies, capture and replay | memory |
 | `algorithms.ts` | gpu:algorithms exports | algorithms/linear, algorithms/order, algorithms/matrix |
-| `algorithms/linear.ts` | map, zip, reduce, sum, min, max, scan | core, math |
+| `algorithms/linear.ts` | map, zip, reduce, sum, min, max, scan | core, math, memory |
 | `algorithms/order.ts` | filter, sort | core, algorithms/linear |
 | `algorithms/matrix.ts` | Grid2, Grid3, multiply, transpose | core, algorithms/linear |
 
@@ -219,7 +219,7 @@ The algorithms are Tsonic over the same public operations as a client.
 All take a Gpu or Queue as their first input. A function passed to an
 algorithm is selected at the call and is subject to the device rules.
 Each accessed operand belongs to the selected device. Work follows that
-queue. A one-element reduction copies the element through the same pairing
+queue. A one-element reduction copies the element through the pairing
 kernel, so it follows preceding writes on that queue and checks the device.
 An empty operation accesses no operand and submits no kernel.
 
@@ -227,8 +227,22 @@ An empty operation accesses no operand and submits no kernel.
   one value per input. Require equal counts and disjoint inputs and output.
 - `reduce(gpu, values, identity, join)` combines adjacent entries and
   carries an odd tail to the next level. The associative join has the given
-  identity. The task returns the identity for an empty input. Sum, min and
-  max take a numeric buffer and use that same reduction. An empty sum
+  identity. Operand order is fixed. A group combines a tile of up to 256
+  consecutive values. Each lane combines two neighbors into one slot.
+  A barrier separates levels. At each level only the first lane in a
+  pair of runs reads the starts of both and writes their combined value
+  to the first slot. No lane reads a slot that another writes in that
+  level. A tail with no right run keeps its left value.
+  The group size is a power of two up to 128 lanes, bounded by the x
+  dimension, total thread limit and available shared bytes. The private
+  `capacity` operation in memory reports how many elements of the selected
+  native layout fit those bytes. Use the two-element operation if a tile
+  does not fit. Tiles keep the same pairwise grouping as the two-element
+  operation, including for floating point. Use a single workspace for the
+  first two passes. Alternate disjoint parts as the runs get smaller.
+  The same input and target give the same grouping on every run. The
+  task returns the identity for an empty input. Sum, min and max take
+  a numeric buffer and use that same reduction. An empty sum
   gives zero. An empty minimum or maximum is an error at the wait.
 - `scan(gpu, values)` produces inclusive numeric prefix sums in a new
   buffer. Each pass adds the value one span to the left, using the previous
@@ -237,14 +251,54 @@ An empty operation accesses no operand and submits no kernel.
   scatters into distinct positions in original order. Its task reads just
   the last count and returns the corresponding part of the output.
 - `sort(gpu, values, less)` returns a sorted buffer. Each merge pass pairs
-  adjacent runs. Each element finds its rank in the other run by binary
+  adjacent runs. Each lane borrows its key once. Run widths are powers of two,
+  so the lower bits give the offset and the next bit selects the right run.
+  Each element finds its rank in the other run by binary
   search. Right elements follow equal left elements. The comparison must
   be a strict weak ordering. No pass writes to its input.
 - `new Grid2(values, width, height)` and `new Grid3(values, width, height, depth)`
   use checked row-major dimensions over a Buffer, with x varying fastest.
   Multiply checks the inner dimension, loads pairs of eight-by-eight tiles
   with zero for missing elements and reaches both barriers uniformly.
+  Express the column and line as the thread coordinates modulo eight.
+  The launch already has that shape. The remainder exposes the range
+  to the optimizer inside the separately compiled kernel.
   Transpose exchanges x and y. Both return Grid2 and need no matrix units.
+
+## Performance checks
+
+`test/cost/operations.ts` and `test/cost/checked.mojo` run the eleven
+algorithms on the card with equal sizes, input values and operations.
+Compare map, zip with SwiGLU, reduce, sum, min, max, scan, filter, sort,
+transpose and tiled matrix multiplication. The implementations use the
+same pairing order, scan strides, merge tie rule, shape checks and
+bounds. Check the results outside the timed intervals. Wait for
+completion on both sides before reading the clock. Each single-value
+reduction returns the scalar and checks the note using two copies with one event
+and one worker. Also show the handwritten synchronous time for a direct
+read as a separate comparison.
+
+`test/support/cost.mjs` runs the programs consecutively under one card
+lock. It compares warm medians in microseconds per operation. Target
+at most 1.10 times the corresponding handwritten Mojo time. A higher
+limit requires a measured reason here and must not exceed 1.50.
+The runner accepts `--cost` for these two optimized programs
+and includes them in a full run. Set `TSONIC_GLOBALS_MOJO` for the clock
+and console used by the client.
+
+On a GTX 1070 with Mojo 1.3 at -O3, 1,048,576 values and 1024 by 1024
+matrices, the first of six rounds warms the card. The table gives the
+ratio of the two medians over the other five. For reductions, the direct
+synchronous read took 59–60 µs and the checked asynchronous reference
+took 70–79 µs. The package took 87–91 µs. Compare matching waits.
+
+| Operation | Measured ratio | Limit | Cost included in the allowance |
+| --- | ---: | ---: | --- |
+| Map, zip with SwiGLU, multiply, scan | 1.003, 0.988, 1.003, 1.020 | 1.10 | Usual limit |
+| Transpose | 1.164 | 1.40 | The public output buffer is cleared before the transpose writes it. |
+| Reduce, sum, min, max | 1.102, 1.267, 1.288, 1.279 | 1.45 | The three launches check dynamic room and capture bounds, clear the workspace and return through an owned list and task. |
+| Filter | 1.094 | 1.20 | Each pass uses cleared output and the selected count takes an asynchronous checked read. |
+| Sort | 1.110 | 1.30 | The two cleared buffers and the checked comparison reads remain on every merge. |
 
 ## Tests
 
@@ -288,7 +342,7 @@ emulates a GPU.
 | 3 | first, all, no-device discovery and first program | core, memory | `test/host/discovery.ts`, `test/host/scale.ts` |
 | 5 | each, eachPlane, eachSpace, exact coverage, extent, index order and complete group operations | native, shape, device | `test/host/positions.ts`, `test/kernel/complete.ts` |
 | 5 | line, plane, space, run, bad dimensions and group limits | shape, native | `test/host/grid.ts` |
-| 6 | buffer, empty, read, readInto, write, fill, list, fixed array and slice | buffer, memory | `test/host/transfers.ts` |
+| 6 | buffer, empty, read, readInto, write, fill, list, fixed array, slice and overlapping single-value reads | buffer, memory | `test/host/transfers.ts` |
 | 6 | part, copyTo, overlap and invalid bounds | buffer, transfer | `test/host/parts.ts` |
 | 6 | staging, snapshot and pending lifetime | transfer | `test/host/staging.ts` |
 | 6, 9 | done, dropped wait, timer progress, first note, a lane fault before a group barrier, source line, post-barrier results and recovery | memory, native | `test/host/waits.ts`, `test/host/abandon.mojo.ts`, `test/host/errors.ts` |
@@ -297,7 +351,7 @@ emulates a GPU.
 | 12 | record, replay, capture failure and retained operands | schedule | `test/host/recording.ts` |
 | 12 | all, peer and staged copies between devices | memory | `test/host/devices.ts` |
 | 13 | limits, has, selected requirements, missing features | memory, native | `test/host/features.ts` |
-| 15 | map, zip, reduce, sum, min, max and scan | algorithms/linear | `test/algorithms/linear.ts` |
+| 15 | map, zip, reduce, sum, min, max, scan, ordered records, partial tiles and repeatable floating point | algorithms/linear | `test/algorithms/linear.ts` |
 | 15 | filter, sort, stable ties and empty input | algorithms/order | `test/algorithms/order.ts` |
 | 15 | multiply, transpose, Grid2, Grid3 and non-square edges | algorithms/matrix | `test/algorithms/matrix.ts` |
 | 15 | three matrix products with SwiGLU and ReLU in the handbook layer, each value within 0.00001 of the reference | algorithms/matrix, algorithms/linear, math | `test/algorithms/layer.ts` |

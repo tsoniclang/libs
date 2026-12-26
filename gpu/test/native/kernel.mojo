@@ -68,6 +68,14 @@ def _updates(data: Words):
     out.store(12, UInt32(-group.load(0, 15)), 15)
 
 
+def _empty(data: Words):
+    var one = Triple(1, 1, 1)
+    var at = At(NativeGrid(one, one, one), Note(data))
+    var cells = at.cells(View[UInt32](data.unsafe_offset(2), 0))
+    data[unsafe_offset=3] = cells.load(0, 49)
+    cells.store(0, 6, 50)
+
+
 def _bounds(data: Words):
     var threads = Triple(32, 1, 1)
     var at = At(NativeGrid(Triple(1, 1, 1), threads, threads), Note(data))
@@ -128,6 +136,13 @@ def main() raises:
     with data.map_to_host() as initial:
         for i in range(2, 6):
             initial[i] = 7
+    ctx.enqueue_function[_empty](data, grid_dim=1, block_dim=1)
+    ctx.synchronize()
+    with data.map_to_host() as result:
+        if result[0] != 1 or result[1] != 49 or result[2] != 7 or result[3] != 0:
+            raise Error("empty buffer")
+        result[0] = 0
+        result[3] = 7
     ctx.enqueue_function[_bounds](data, grid_dim=1, block_dim=32)
     ctx.synchronize()
     with data.map_to_host() as result:

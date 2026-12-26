@@ -52,7 +52,10 @@ CDNA3 and CDNA4.
 `src/device.rules.json` giving the role of each device operation. The
 compiler checks uses of the same buffer and the launch compares captured
 views before submission. A buffer argument to a device operation reaches
-Mojo as `View[T]`, a typed pointer and a 32-bit count. A room reaches it
+Mojo as `View[T]`, a pointer to the allocation in global device memory
+and a 32-bit count. The view carries the address space across the launch.
+Its data accessor converts the pointer for spans and cells. These
+conversions apply only to addresses from device allocations. A room reaches it
 as `Room[T]`, a byte offset and an element count. All operations below are
 device functions on NVIDIA, AMD and Apple.
 
@@ -77,6 +80,13 @@ use codes 2, 3 and 4. Only the first note is kept. The check for a slice
 index belongs to the compiler. Native cells check their own indices. The
 shared address stays in its own address space, including on Metal. Shared
 memory is uninitialized. The program writes it before reading it.
+
+A valid load returns the value immediately. Construct the zero value
+only on a rejected load. Clear scalar bytes at compile time so no
+byte loop or element-zero access is needed. The same rule holds when
+the count is zero. To record the first error use a single strong
+comparison on NVIDIA and retry a spurious weak failure on the other
+targets. The winning lane writes the location.
 
 The native calls neither raise nor call out. Thread positions and copied
 descriptors belong to the caller. The note and atomic cells use atomic
@@ -114,7 +124,8 @@ floating-point arguments.
 independence of same-sized static tiles, room offsets, visibility through
 a barrier, previous values of atomic operations, colliding updates across
 groups, comparison of signed zero and NaN bits, a record transfer
-and the first note for an invalid index. It reuses the device after
+and the first note for an invalid index. It checks that a zero-length
+view over a nonzero value still gives zero on a rejected load. It reuses the device after
 the error. It runs on a physical card. Cross-compilation checks target
 availability separately from execution.
 
@@ -183,7 +194,7 @@ precision operation and rounds the answer back to the input format.
 
 | Operations | Native body |
 | --- | --- |
-| `sqrt`, `rsqrt`, `exp`, `exp2`, `log`, `log2`, `log10`, `sin`, `cos`, `tanh`, `pow` | `src/math.mojo` calls `std.math`. `src/math.mjs` calls JavaScript Math with reciprocal square root and base-two exponential expressed using square root and power. |
+| `sqrt`, `rsqrt`, `exp`, `exp2`, `log`, `log2`, `log10`, `sin`, `cos`, `tanh`, `pow` | `src/math.mojo` calls `std.math`. On Nvidia devices Float32 `tanh` uses the equivalent negative-exponent `expm1` form. It handles small arguments without subtracting nearly equal values and runs on devices without the PTX `tanh` instruction. `src/math.mjs` calls JavaScript Math with reciprocal square root and base-two exponential expressed using square root and power. |
 | `floor`, `ceil`, `trunc`, `fma` | The same. Mojo has fused multiply-add. JavaScript computes the product and the sum with the ordinary number operations. |
 | `abs`, `min`, `max` | Ordinary numeric operations of Tsonic, also for the eight integer types. The signed minimum wraps under negation. A NaN input propagates. Equal inputs to min and max give the first. |
 

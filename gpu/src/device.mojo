@@ -5,6 +5,7 @@ from .memory import Note, View, Room
 from .atomics import update
 from max.gpu import barrier as synchronize, external_memory
 from std.atomic import fence as device_fence
+from std.sys.intrinsics import likely
 from std.memory import MaybeUninit, unsafe_stack_allocation
 from .cooperate import voters, selected, wave_value, group_lane, group_value
 from .scalar import numeric_type
@@ -136,18 +137,18 @@ struct At(ImplicitlyCopyable, TrivialRegisterPassable):
 
     def read[T: Movable & Deinitable, //](self, buffer: View[T]) -> Span[T, ImmUnsafeAnyOrigin]:
         return Span[T, ImmUnsafeAnyOrigin](
-            unsafe_ptr=buffer.data.unsafe_mut_cast[False](), length=Int(buffer.count)
+            unsafe_ptr=buffer.data().unsafe_mut_cast[False](), length=Int(buffer.count)
         )
 
     @inline(.always)
     def set[T: Movable & Deinitable, //](self, buffer: View[T], value: T, place: UInt32):
         if self.index < buffer.count:
-            _write(buffer.data.unsafe_offset(Int(self.index)), value)
+            _write(buffer.data().unsafe_offset(Int(self.index)), value)
         else:
             self.note.record(1, place)
 
     def cells[T: Movable & Deinitable, //](self, buffer: View[T]) -> Cells[T]:
-        return Cells[T](buffer.data, None, buffer.count, self.note)
+        return Cells[T](buffer.data(), None, buffer.count, self.note)
 
     @inline(.always)
     def shared[T: Movable & Deinitable, count: Int, site: Int](self) -> Cells[T]:
@@ -210,7 +211,7 @@ struct Cells[T: Movable & Deinitable](ImplicitlyCopyable):
 
     @inline(.always)
     def _valid(self, index: UInt32, place: UInt32) -> Bool:
-        if index < self._count:
+        if likely(index < self._count):
             return True
         self._note.record(1, place)
         return False
@@ -228,21 +229,26 @@ struct Cells[T: Movable & Deinitable](ImplicitlyCopyable):
         else:
             _write(self._tile.unsafe_value().unsafe_offset(Int(index)), value)
 
+    @inline(.always)
     def load(self, index: UInt32, place: UInt32) -> Self.T:
-        if self._valid(index, place):
+        if likely(index < self._count):
             return self.loadAt(index)
-        return MaybeUninit[Self.T].zeroed().unsafe_assume_init()
+        self._note.record(1, place)
+        return _empty[Self.T]()
 
+    @inline(.always)
     def store(self, index: UInt32, value: Self.T, place: UInt32):
-        if self._valid(index, place):
+        if likely(index < self._count):
             self.storeAt(index, value)
+        else:
+            self._note.record(1, place)
 
     @inline(.always)
     def _apply[op: StaticString](
         self, index: UInt32, value: Self.T, test: Self.T, place: UInt32
     ) -> Self.T:
         if not self._valid(index, place):
-            return MaybeUninit[Self.T].zeroed().unsafe_assume_init()
+            return _empty[Self.T]()
         if self._buffer:
             return update[op](self._buffer.unsafe_value().unsafe_offset(Int(index)), value, test)
         return update[op](self._tile.unsafe_value().unsafe_offset(Int(index)), value, test)
@@ -299,3 +305,14 @@ def _read[T: Movable & Deinitable, //](address: MutPointer[T, _, address_space=_
         comptime for i in range(size_of[T]()):
             dst[unsafe_offset=i] = src[unsafe_offset=i]
         return tmp^.unsafe_assume_init()
+
+
+@inline(.always)
+def _empty[T: Movable & Deinitable]() -> T:
+    comptime if not conforms_to(T, TrivialRegisterPassable):
+        return MaybeUninit[T].zeroed().unsafe_assume_init()
+    var cell = MaybeUninit[T]()
+    var bytes = cell.unsafe_ptr().unsafe_bitcast[UInt8]()
+    comptime for i in range(size_of[T]()):
+        bytes[unsafe_offset=i] = UInt8(0)
+    return cell^.unsafe_assume_init()

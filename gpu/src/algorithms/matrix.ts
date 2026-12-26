@@ -75,13 +75,15 @@ export function multiply<T extends Numeric>(gpu: Gpu, left: Grid2<T>, right: Gri
         const r = at.shared<T, 64>();
         const x = at.global.x;
         const y = at.global.y;
-        const row = at.thread.y * 8;
-        const column = at.thread.x;
+        // Keep the tile bounds visible even when the launch shape is dynamic.
+        const line = at.thread.y % 8;
+        const column = at.thread.x % 8;
+        const row = line * 8;
         const i = row + column;
         let total: T = 0;
         for (let tile: uint32 = 0; tile < tiles; tile += 1) {
             const u = tile * 8 + column;
-            const v = tile * 8 + at.thread.y;
+            const v = tile * 8 + line;
             l.store(i, y < height && u < inner ? at.read(a)[y * inner + u] : 0);
             r.store(i, x < width && v < inner ? at.read(b)[v * width + x] : 0);
             at.barrier();

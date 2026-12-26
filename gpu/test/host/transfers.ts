@@ -3,6 +3,12 @@ import { Gpu } from "gpu:core";
 export async function main(): Task<void> {
     const gpu = await Gpu.first();
     if (gpu === null) throw new Error("No device");
+    const word = gpu.empty<uint32>(1);
+    gpu.each(1, at => at.set(word, 7));
+    const earlier = word.read();
+    gpu.each(1, at => at.set(word, 9));
+    const later = await word.read();
+    if (later[0] !== 9 || (await move(earlier))[0] !== 7) throw new Error("Overlapping reads");
     const zeros = gpu.empty<int32>(3);
     let list = await zeros.read();
     if (list.count !== 3 || list[0] !== 0 || list[2] !== 0) throw new Error("Initial contents");

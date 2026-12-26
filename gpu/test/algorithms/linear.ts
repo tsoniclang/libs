@@ -1,9 +1,34 @@
 import { Gpu } from "gpu:core";
 import { map, zip, sum, min, max, reduce, scan } from "gpu:algorithms";
 
+type Affine = { factor: uint32, offset: uint32 };
+
+// Composition is associative but not commutative. The right map runs last.
+function compose(a: Affine, b: Affine): Affine {
+    return { factor: (a.factor * b.factor) % 65521, offset: (a.offset * b.factor + b.offset) % 65521 };
+}
+
+async function tiles(gpu: Gpu): Task<void> {
+    const count: uint32 = 1027;
+    const rows = gpu.empty<Affine>(count);
+    gpu.each(count, at => at.set<Affine>(rows, { factor: 3, offset: at.index }));
+    const identity: Affine = { factor: 1, offset: 0 };
+    const value = await reduce<Affine>(gpu, rows, identity, compose);
+    let expected: uint32 = 0;
+    for (let i: uint32 = 0; i < count; i += 1) expected = (3 * expected + i) % 65521;
+    if (value.offset !== expected) throw new Error("Reordered record fold");
+
+    const floats = gpu.empty<float32>(count);
+    gpu.each(count, at => at.set(floats, at.index % 2 === 0 ? float32(0.1) : float32(0.2)));
+    const first = await sum(gpu, floats);
+    const again = await sum(gpu, floats);
+    if (first !== again || !(first > 153.99 && first < 154.01)) throw new Error("Floating grouping");
+}
+
 export async function main(): Task<void> {
     const gpu = await Gpu.first();
     if (gpu === null) throw new Error("No device");
+    await tiles(gpu);
     const original = gpu.buffer<int32>([4, 1, 3, 2, 5]);
     const scaled = gpu.empty<int32>(5);
     const added = gpu.empty<int32>(5);

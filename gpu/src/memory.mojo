@@ -5,7 +5,8 @@ from tsonic_runtime.task import Pending, Work
 from max.gpu.host import DeviceContext, DeviceBuffer, HostBuffer, DeviceEvent
 from max.gpu.host.device_attribute import DeviceAttribute
 from std.memory import ArcPointer, unsafe_memcpy
-from std.sys import size_of, has_accelerator
+from std.sys import align_of, size_of, has_accelerator
+from std.sys import is_nvidia_gpu
 from std.atomic import Atomic
 
 @fieldwise_init
@@ -14,6 +15,12 @@ struct Note(ImplicitlyCopyable, TrivialRegisterPassable):
 
     def record(self, code: UInt32, place: UInt32):
         var seen = UInt32(0)
+        comptime if is_nvidia_gpu():
+            if Atomic[UInt32].compare_exchange[success_ordering=.relaxed, failure_ordering=.relaxed](
+                self.data, seen, code
+            ):
+                self.data[unsafe_offset=1] = place
+            return
         while not Atomic[UInt32].compare_exchange[
             success_ordering=.relaxed, failure_ordering=.relaxed, weak=True
         ](self.data, seen, code):
@@ -21,10 +28,17 @@ struct Note(ImplicitlyCopyable, TrivialRegisterPassable):
                 return
         self.data[unsafe_offset=1] = place
 
-@fieldwise_init
 struct View[T: Movable & Deinitable](ImplicitlyCopyable, TrivialRegisterPassable):
-    var data: Pointer[Self.T, MutUntrackedOrigin]
+    var address: Pointer[Self.T, MutUntrackedOrigin, address_space=.global]
     var count: UInt32
+
+    def __init__(out self, data: Pointer[Self.T, MutUntrackedOrigin], count: UInt32):
+        self.address = data.unsafe_address_space_cast[.global]()
+        self.count = count
+
+    def data(self) -> Pointer[Self.T, MutUntrackedOrigin]:
+        return self.address.unsafe_address_space_cast[.generic]()
+
 
 @fieldwise_init
 struct Room[T: Movable & Deinitable](ImplicitlyCopyable, TrivialRegisterPassable):
@@ -271,6 +285,13 @@ def part[T: Movable & Deinitable, //](value: NativeBuffer[T], start: UInt32, cou
 
 def countOf[T: Movable & Deinitable, //](buffer: NativeBuffer[T]) -> UInt32:
     return buffer.count
+
+
+def capacity[T: Movable & Deinitable, //](buffer: NativeBuffer[T], bytes: UInt32) -> UInt32:
+    comptime if align_of[T]() > 16 or size_of[T]() == 0:
+        return 0
+    else:
+        return UInt32(Int(bytes) // size_of[T]())
 
 
 def firstQueue() raises -> Optional[NativeQueue]:

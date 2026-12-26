@@ -5,6 +5,8 @@ function ordinary(x: float32): boolean {
     return sqrt(x) === 2 && rsqrt(x) === 0.5 && exp(x - 4) === 1 && exp2(x) === 16
         && abs(log(x - 3)) < 0.00001 && abs(log2(x) - 2) < 0.00001 && abs(log10(x + 6) - 1) < 0.00001
         && sin(x - 4) === 0 && cos(x - 4) === 1 && tanh(x - 4) === 0
+        && abs(tanh(x) - 0.9993293) < 0.000001 && abs(tanh(-x) + 0.9993293) < 0.000001
+        && tanh(x * 100) === 1 && abs(tanh(x * 0.000000001) - x * 0.000000001) < 1e-14
         && abs(pow(x, 2) - 16) < 0.00001 && fma(x, 2, -1) === 7
         && floor(x + 0.5) === 4 && ceil(x + 0.5) === 5 && trunc(-x - 0.5) === -4
         && min(x, 2) === 2 && max(x, 2) === 4;

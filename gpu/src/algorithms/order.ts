@@ -36,10 +36,11 @@ function merge<T extends Plain>(
     gpu.each(from.count, at => {
         const values = at.read(from);
         const i = at.index;
-        const run = i / width;
-        const right = run % 2 !== 0;
-        const begin = (run - run % 2) * width;
-        const offset = i % width;
+        const value: borrow<T> = values[i];
+        // The width is a power of two, even on the last partial run.
+        const right = (i & width) !== 0;
+        const offset = i & (width - 1);
+        const begin = i - offset - (right ? width : 0);
         const rest = from.count - begin;
         const leftCount = rest < width ? rest : width;
         const after = rest - leftCount;
@@ -49,11 +50,12 @@ function merge<T extends Plain>(
         let high: uint32 = right ? leftCount : rightCount;
         while (low < high) {
             const mid = low + (high - low) / 2;
-            const before = right ? !less(values[i], values[other + mid]) : less(values[other + mid], values[i]);
+            const opposite: borrow<T> = values[other + mid];
+            const before = right ? !less(value, opposite) : less(opposite, value);
             if (before) low = mid + 1;
             else high = mid;
         }
-        at.cells(to).store(begin + offset + low, values[i]);
+        at.cells(to).store(begin + offset + low, value);
     });
 }
 

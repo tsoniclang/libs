@@ -1,4 +1,5 @@
 import std.math as math
+from std.sys import is_nvidia_gpu
 
 
 def sqrtSingle(x: Float32) -> Float32:
@@ -74,7 +75,14 @@ def cosDouble(x: Float64) -> Float64:
 
 
 def tanhSingle(x: Float32) -> Float32:
-    return math.tanh(x)
+    comptime if is_nvidia_gpu():
+        # The PTX tanh instruction requires sm_75.
+        if x == 0:
+            return x
+        var m = math.expm1(-2 * abs(x))
+        return (m if x < 0 else -m) / (2 + m)
+    else:
+        return math.tanh(x)
 
 
 def tanhDouble(x: Float64) -> Float64:

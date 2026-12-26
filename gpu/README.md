@@ -66,4 +66,6 @@ Use a CPU implementation in that branch to run without a GPU.
 Set the compiler, runtime, provider and lock paths described under
 [Tests](docs/design.md#tests), then run `npm test` in this directory.
 For one installed client run `node test/support/run.mjs --mojo host/scale`.
+Run `node test/support/run.mjs --cost` to compare eleven algorithms with
+[handwritten Mojo](docs/design.md#performance-checks) on the same GPU.
 See [device operations](docs/kernel.md) for the restrictions inside kernels.
