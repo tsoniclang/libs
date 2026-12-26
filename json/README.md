@@ -1,13 +1,18 @@
 # @tsonic/json
 
+Use Node 26.13.1 or later in the 26 series on Linux x64 with glibc or macOS 13.5 or later on Apple silicon. Keep optional dependencies enabled so npm can select the native compiler. [Set up the project](https://github.com/tsoniclang/tsonic/blob/main/docs/handbook/start/install.md).
+
+`npm install @tsonic/json`
+
 Read and write JSON with Tsonic types. Both targets import `@tsonic/json`.
 Install `@tsonic/json` with npm on both targets. JavaScript uses
-Node 26 from 26.13.1. Mojo uses version 1.3.0 on Linux x64 with glibc
-2.38 or later.
+Node 26 from 26.13.1. Mojo uses version 1.3.0.
 
 ## Use the package with Mojo
 
-In an empty folder on Linux x64 with glibc 2.38 or later, create
+On Apple silicon use native arm64 Pixi, install the Xcode Command Line Tools and set `platforms = ["osx-arm64"]` in place of the Linux line below. Build with Mojo 1.3.0. Native programs can run from macOS 11 if their linked libraries support it.
+
+On Linux x64 with glibc 2.38 or later, create
 `pixi.toml` for the native packages.
 
 ```toml
@@ -70,11 +75,3 @@ The result keeps the integer exact and writes the absent note as null. The secon
 Both reading and writing allow up to 1,000 nested arrays and objects.
 The root container counts as one. The limit also covers ignored fields.
 Opening another container reports its path and "nested more than 1000 deep".
-
-## Testing
-
-Put `libs`, `tsonic` and `tsonic-js` beside one another. Use the build host of the compiler for the full run. In `libs/json`, run `npm install --no-save tsonic @tsonic/javascript` and `npm test`. Each project runs `tsonic build js` under `.temp` so the launcher finds the installed compiler. To use a local JavaScript build instead, set `TSONIC_JS` to the absolute path of its `dist/start.mjs` file.
-
-Each case in `test/cases` builds and runs as a separate client, including the example above. The full run checks the [documented signatures](docs/design.md#package-boundary) and resolved client calls to all three declarations. Each case in `test/refused` must report its expected diagnostic. To run individual clients without checking the full set, use `npm test -- paths objects`. If the repositories are elsewhere, set `TSONIC_ROOT` to the compiler checkout and `TSONIC_USES` to `test/support/uses.mjs` of the JavaScript target.
-
-For Mojo, set `TSONIC_DRIVER` to the absolute path of `test/support/client.mjs` in a built `tsonic-mojo` checkout, and `TSONIC_MOJO` to the Mojo executable. Run `npm test` again. This runs each client in an optimized build and with the address checker.

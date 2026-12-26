@@ -1,4 +1,8 @@
-# Raw pointers and caller-supplied allocators
+# @tsonic/pointers
+
+Use Node 26.13.1 or later in the 26 series on Linux x64 with glibc or macOS 13.5 or later on Apple silicon. Keep optional dependencies enabled so npm can select the native compiler. [Set up the project](https://github.com/tsoniclang/tsonic/blob/main/docs/handbook/start/install.md).
+
+`npm install @tsonic/pointers`
 
 Install `@tsonic/pointers` with npm in a Tsonic project for Mojo.
 An import on JavaScript fails during package resolution.
@@ -58,4 +62,4 @@ Construct a box with its first value followed by the allocator. Use
 `read()` and `write(value)` on the box.
 
 See [the arena client](test/cases/shared.ts), [its allocator](test/arena.ts)
-and the [design](docs/design.md).
+and the [design](https://github.com/tsoniclang/libs/blob/main/pointers/docs/design.md).

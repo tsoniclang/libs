@@ -1,4 +1,8 @@
-# Lists and fixed arrays to fill
+# @tsonic/memory
+
+Use Node 26.13.1 or later in the 26 series on Linux x64 with glibc or macOS 13.5 or later on Apple silicon. Keep optional dependencies enabled so npm can select the native compiler. [Set up the project](https://github.com/tsoniclang/tsonic/blob/main/docs/handbook/start/install.md).
+
+`npm install @tsonic/memory`
 
 Install `@tsonic/memory` with npm in a Tsonic project for JavaScript or Mojo.
 
@@ -22,4 +26,4 @@ relocating the storage. JavaScript may initialize the storage. Never rely
 on the initial contents. If filling fails the container can be dropped.
 
 When elements own resources, use an ordinary list and call `reserve` and `add`.
-[Design and checks](docs/design.md)
+[Design and checks](https://github.com/tsoniclang/libs/blob/main/memory/docs/design.md)
