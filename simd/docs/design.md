@@ -63,7 +63,7 @@ array subscript in the selected vector.
 
 ## Rust lanes
 
-The Rust root links vector.rs and whole.rs. Packed is a transparent
+The Rust root links vector.rs and whole.rs. The constructor borrows its fixed array and copies its numeric lanes. Packed is a transparent
 array with scalar alignment. Complete blocks use std::arch SSE2 on
 x86-64 or NEON on AArch64 for float32 and float64. Scalar tails use
 the same operators. Multiply-add rounds each operation separately.

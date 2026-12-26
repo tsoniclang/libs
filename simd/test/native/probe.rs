@@ -1,24 +1,24 @@
 use tsonic_runtime::{BF16, F16};
 use tsonic_simd::{vector::*, whole::*};
 fn main() {
-    let a = Packed::new([1e20f32, 1., -1e20, 1., 2.], 10);
+    let a = Packed::new(&[1e20f32, 1., -1e20, 1., 2.], 10);
     assert_eq!(a.ordered(), 3.);
-    assert_eq!(Packed::new([255u8, 2], 4).ordered(), 1);
-    assert_eq!(Packed::new([1.0f64; 513], 11).ordered(), 513.);
+    assert_eq!(Packed::new(&[255u8, 2], 4).ordered(), 1);
+    assert_eq!(Packed::new(&[1.0f64; 513], 11).ordered(), 513.);
     assert_eq!(
-        Packed::new([1.0f64; 513], 11).plus(&Packed::new([2.; 513], 11)),
+        Packed::new(&[1.0f64; 513], 11).plus(&Packed::new(&[2.; 513], 11)),
         [3.; 513]
     );
-    let x = Packed::new([1.0f32; 5], 10);
+    let x = Packed::new(&[1.0f32; 5], 10);
     assert_eq!(x.multiplyAdd(&x, &x), [2.; 5]);
     assert_eq!(
-        Packed::new([F16::from_bits(0x3c00); 2], 8)
+        Packed::new(&[F16::from_bits(0x3c00); 2], 8)
             .ordered()
             .to_f64(),
         2.
     );
     assert_eq!(
-        Packed::new([BF16::from_bits(0x3f80); 2], 9)
+        Packed::new(&[BF16::from_bits(0x3f80); 2], 9)
             .ordered()
             .to_f64(),
         2.
@@ -35,12 +35,12 @@ fn main() {
     unsafe {
         let data = [0i32, 10, 20, 30];
         assert_eq!(gathered(&data[1..], &[2, 0, 2], 2), [30, 10, 30]);
-        let p = Packed::new(loaded::<_, 3>(&data, 1, 3, 2), 2);
+        let p = Packed::new(&loaded::<_, 3>(&data, 1, 3, 2), 2);
         let mut dest = [0; 4];
         p.store(&mut dest, 1);
         assert_eq!(dest, data);
         assert_eq!(reordered(&p.lanes(), &[1, 0, 1]), [20, 10, 20]);
-        let empty = Packed::new(loaded::<i32, 0>(&[], 0, 0, 2), 2);
+        let empty = Packed::new(&loaded::<i32, 0>(&[], 0, 0, 2), 2);
         empty.store(&mut [], 0);
         assert_eq!(empty.ordered(), 0);
     }

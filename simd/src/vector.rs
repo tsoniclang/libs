@@ -144,8 +144,8 @@ mod portable {
 }
 
 impl<T: Lane, const N: usize> Packed<T, N> {
-    pub fn new(values: [T; N], _kind: u8) -> Self {
-        Self(values)
+    pub fn new(values: &[T; N], _kind: u8) -> Self {
+        Self(*values)
     }
     /// # Safety
     /// The shared get operation has established index < N.
