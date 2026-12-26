@@ -59,7 +59,7 @@ The result keeps the integer exact and writes the absent note as null. The secon
 
 ## Rules
 
-- The scanner checks the whole input. Duplicate decoded names, invalid escapes, unpaired surrogates, invalid numbers and trailing input fail even inside skipped values.
+- Parsing runs at run time. The scanner checks the whole input. Duplicate decoded names, invalid escapes, unpaired surrogates, invalid numbers and trailing input fail even inside skipped values.
 - Integer fields require integer tokens in range. Output rejects nonfinite floating-point values.
 - Lists and fixed arrays use JSON arrays. A map with text keys uses an object. Maps with integral or boolean keys use arrays of key and value pairs. Keys must be unique.
 - Missing nullable fields become null. Other fields are required. Objects can have extra names. Record output follows the layout order. Class output follows field declaration order.

@@ -21,7 +21,12 @@ environment. Check the README example against that archive on both targets.
 | pixi.toml | Required Mojo compiler version |
 | tsonic.json | Package name, supported targets and private modules |
 | src/index.ts | The public functions below |
-| src/reader.ts | Syntax, document tokens, lookup, positions and input paths |
+| src/reader.ts | Syntax, compact rows, lookup, positions and input paths |
+| src/units.ts | Private text access at scalar boundaries |
+| src/units.mjs | Read UTF-16 and slice the original string |
+| src/units.mojo | Read UTF-8 and slice the original string |
+| src/units.rules.json | Text access and boundary conditions |
+| src/__init__.mojo | Native package marker |
 | src/generate.ts | Typed readers, union selection and typed writers |
 | src/writer.ts | Output text, indentation and output paths |
 | src/path.ts | String quoting, field names in paths and the path depth limit |
@@ -53,7 +58,7 @@ and their companions.
 
 | Test folder | Files |
 | --- | --- |
-| `test/cases` | `test/cases/basic.ts`, `test/cases/classes.ts`, `test/cases/collections.ts`, `test/cases/construct.ts`, `test/cases/depth.ts`, `test/cases/errors.ts`, `test/cases/nested-unions.ts`, `test/cases/numbers.ts`, `test/cases/objects.ts`, `test/cases/optional.ts`, `test/cases/paths.ts`, `test/cases/syntax.ts`, `test/cases/unions.ts` |
+| `test/cases` | `test/cases/basic.ts`, `test/cases/classes.ts`, `test/cases/cursor.ts`, `test/cases/collections.ts`, `test/cases/construct.ts`, `test/cases/depth.ts`, `test/cases/errors.ts`, `test/cases/nested-unions.ts`, `test/cases/numbers.ts`, `test/cases/objects.ts`, `test/cases/optional.ts`, `test/cases/paths.ts`, `test/cases/syntax.ts`, `test/cases/unions.ts` |
 | `test/cost` | `test/cost/json.ts`, `test/cost/json.mjs`, `test/cost/json.mojo` |
 | `test/refused` | `test/refused/finish.ts`, `test/refused/finish.txt`, `test/refused/hidden.ts`, `test/refused/hidden.txt`, `test/refused/incomplete.ts`, `test/refused/incomplete.txt`, `test/refused/internal.ts`, `test/refused/internal.txt`, `test/refused/private.ts`, `test/refused/private.txt`, `test/refused/set.ts`, `test/refused/set.txt` |
 
@@ -109,11 +114,30 @@ containers. Count UTF-16 code units as the scanner advances. An input
 character above U+FFFF contributes two units, every other character one.
 Store the current count at the start of a token and report it on errors.
 
-Keep the current Unicode scalar beside its `Position`. The value
-1,114,112 is outside Unicode and marks the end. Tests for whitespace,
-digits and delimiters read that field. Advancing reads the next scalar
-once before installing its position. The write is the final use of the
-new position, so the compiler can transfer it directly.
+A malformed suffix must win over a constructor error in an earlier
+element. Therefore validate all syntax first. Store one sequential table
+with numeric columns for kind, payload, parent, label, UTF-16 position,
+size and end. Use a row number for each value. There is no object per
+row and no separate stack of paths. The parallel lists grow by row count,
+so the number of columns places no additional limit on the input.
+When converting a record or class, first compare the expected name at
+the next child. On a mismatch search the object in the usual way. An
+omitted nullable field does not consume the next child.
+
+The scanner keeps the text and two numbers. The first counts platform
+units from the start. The other counts UTF-16 units for diagnostics.
+`unit(text, at)` returns an ASCII code directly, 128 for the end, or a
+base plus the number of platform units in one non-ASCII scalar. The base
+is 128 for one UTF-16 unit and 132 for two. In JavaScript a supplementary
+character therefore gives 134. In Mojo it gives 136. Advance the cursor
+once per scalar, including on a malformed escape. The scanner is the only
+owner of the cursor. `part(text, from, to)` copies or borrows the original
+substring for a complete number or unescaped run. Only the returned
+string can outlive the call. Both operations use scalar boundaries of the
+same immutable string, run on any thread, have no callbacks and cannot
+fail under those conditions. Neither operation interprets JSON. The
+native reads make parsing a runtime operation. Type-directed generation
+still takes place at compile time.
 
 Both directions admit at most 1,000 nested containers, counting each
 object and array, including the outermost. Before entering another,
@@ -139,9 +163,12 @@ Reject malformed numbers, invalid escapes, unpaired surrogates, duplicate
 decoded names and trailing input even in documents with ignored fields.
 Read unescaped text with a single slice. For unescaped output, surround
 the original string with quotation marks. Only escapes need fragments.
-The quoting pass stops when the scalar and its next position are absent.
-The writer appends to one string, tracks its current path and builds
-its indentation unit on demand. Render paths only on error. Read path
+Check ordinary output text by iterating scalar codes. Only a string with
+an escape needs positions to slice it. The writer appends to one string
+and builds its indentation unit on demand. A field or index is pending
+until a container opens. Push only container labels, then pop at the
+closing delimiter. Render the open labels and pending leaf only on error.
+Write integer text directly. Only floating values need a nonfinite check. Read path
 segments in reverse index order without popping them. Decode a high
 surrogate only with a following low surrogate. The scalar conversion
 rejects a lone low surrogate. A truncated escape reports the offset at
@@ -223,6 +250,7 @@ one level above the package's parent.
 
 | Client | Required observation |
 | --- | --- |
+| `test/cases/cursor.ts` | Key order, omitted and escaped names, errors after multibyte input, a malformed suffix before a failing constructor and the path of a nonfinite list element |
 | `test/cases/syntax.ts` | Truncated escapes, both surrogate errors, hexadecimal digits of both cases, escaped controls, supplementary characters at escape and text boundaries, embedded NUL and rejection of invalid UTF-8 at string construction |
 | `test/cases/numbers.ts` | Every integer width and its limits, signed zero, exponent overflow, largest decimal exponent, minimum subnormal and a 17-digit round trip |
 | `test/cases/depth.ts` | At depths 1,000, 1,001 and 100,000, read and write a chain of objects with child lists and check the path of the first rejected container |
@@ -273,7 +301,7 @@ column gives the range of peak resident sizes for the entire process.
 | Node JSON.parse and JSON.stringify | 380.2 | 120.0 | 372252–373528 |
 | Handwritten Mojo | 73.3 | 86.5 | 211600–211880 |
 
-The library uses `Position` on both targets. The byte-offset experiment
+These figures cover the `Position` implementation on both targets. The byte-offset experiment
 kept the UTF-8 bytes of the whole input and decoded numbers and unescaped
 strings when requested by the typed reader. Both versions used the same
 writer.
