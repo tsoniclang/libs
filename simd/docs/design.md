@@ -27,7 +27,9 @@ array of N adjacent elements supports vector operations on blocks whose
 length is a power of two. For an odd tail the scalar operations reach
 only the remaining elements. A comparison produces zero or one in each
 byte of the mask. Any nonzero input byte selects the receiver. Mask
-storage has the same shape as the other byte vectors.
+storage has the same shape as the other byte vectors. For both types,
+`get` checks the index in Tsonic. It reads one valid element with
+`Packed.lane`, reserving an ordinary array access for the failure path.
 
 The JavaScript side receives a numeric code for the lane type. Typed
 arrays keep the widths. Use `Math.imul` for 32-bit integer products.
