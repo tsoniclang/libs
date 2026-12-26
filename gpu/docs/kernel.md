@@ -35,7 +35,9 @@ extents, independent of padding. The host checks each extent and the
 product for overflow. Only the readonly fields `group`, `grid` and
 `wave.size` promise a uniform result within their group. Positions require no feature. Compare every
 position on an uneven plane and a three-dimensional grid, including
-the first and last active threads and untouched padding.
+the first and last active threads. Test a 257-element launch and an
+uneven plane with barriers and whole-group sums. Both must expose
+exactly the launched extent and include every group member.
 
 `wave` needs the waves feature on use. Its lane and index are the
 remainder and quotient of the linear thread index within its group
@@ -99,8 +101,12 @@ comparisons, a histogram with colliding updates, and updates within a group.
 
 The 32-bit signed and unsigned integer forms need no feature. Integer
 64-bit forms require `atomic64`, and arithmetic or exchange of `float32`
-requires `atomicFloat`. The bitwise operations require integers. The
-native comparison uses bits even with floating-point arguments.
+requires `atomicFloat`. The `atomicBits` role for and, or and xor requires
+a 32-bit or 64-bit integer. Other atomic updates use the `atomic` role,
+which also accepts float32. The shared checker refuses unsupported
+element types with KERNEL02 at the call. These restrictions do not apply
+to plain loads and stores. The native comparison uses bits even with
+floating-point arguments.
 
 ## Device coverage
 

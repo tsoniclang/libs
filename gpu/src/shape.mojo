@@ -61,19 +61,25 @@ def explicit(grid: Grid) raises -> NativeGrid:
     return NativeGrid(g, t, Triple(_axis(g.x, t.x), _axis(g.y, t.y), _axis(g.z, t.z)))
 
 
-def _groups(length: UInt32, block: UInt32) -> UInt32:
-    return (length - 1) // block + 1
+def _block(length: UInt32, capacity: UInt32) -> UInt32:
+    # Every lane enters the kernel, even in the final group.
+    var size = min(length, capacity)
+    while length % size != 0:
+        size -= 1
+    return size
 
 
 def automatic(extent: Triple, ctx: DeviceContext[]) raises -> NativeGrid:
     var device = ctx.device()
     var maximum = UInt32(device.max_threads_per_block())
-    var x = min(maximum, min(UInt32(256), extent.x))
-    var y = min(extent.y, maximum // x)
+    var width = UInt32(device.get_attribute(DeviceAttribute.MAX_BLOCK_DIM_X))
+    var height = UInt32(device.get_attribute(DeviceAttribute.MAX_BLOCK_DIM_Y))
     var depth = UInt32(device.get_attribute(DeviceAttribute.MAX_BLOCK_DIM_Z))
-    var z = min(depth, min(extent.z, maximum // (x * y)))
+    var x = _block(extent.x, min(width, maximum))
+    var y = _block(extent.y, min(height, maximum // x))
+    var z = _block(extent.z, min(depth, maximum // (x * y)))
     return NativeGrid(
-        Triple(_groups(extent.x, x), _groups(extent.y, y), _groups(extent.z, z)),
+        Triple(extent.x // x, extent.y // y, extent.z // z),
         Triple(x, y, z),
         extent,
     )

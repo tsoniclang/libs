@@ -66,10 +66,12 @@ shared memory before submission. Arithmetic checks precede narrowing.
 
 `each(count, kernel)`, `eachPlane(width, height, kernel)` and
 `eachSpace(width, height, depth, kernel)` take logical extents. Empty work
-executes no kernel. Otherwise the device selects block sizes, rounds up
-the grid and keeps the exact extent in NativeGrid. The generated closure
-enters the body only when all coordinates are in range. Explicit grids
-have no inactive threads. At counts x fastest, then y, then z.
+executes no kernel. For each nonempty axis, the host takes a divisor of
+its length within the device limit and remaining group capacity. The
+group counts times the thread counts give the exact extent, so every
+thread reaches the body, including its barriers and reductions. A prime
+length can require one thread on that axis. Explicit grids also use all
+threads. At counts x fastest, then y, then z.
 
 In `native.ts` the kernel is the last parameter of each launch. The rules
 say `accepts: kernel` and `calls: [during, repeated]`. The compiler supplies
@@ -275,7 +277,7 @@ unexecuted. Neither the host nor the JavaScript target emulates a GPU.
 | Section | Operations | Owner | Program under test |
 | --- | --- | --- | --- |
 | 3 | first, all, no-device discovery and first program | core, memory | `test/host/discovery.ts`, `test/host/scale.ts` |
-| 5 | each, eachPlane, eachSpace, exact coverage, extent and index order | native, shape, device | `test/host/positions.ts` |
+| 5 | each, eachPlane, eachSpace, exact coverage, extent, index order and complete group operations | native, shape, device | `test/host/positions.ts`, `test/kernel/complete.ts` |
 | 5 | line, plane, space, run, bad dimensions and group limits | shape, native | `test/host/grid.ts` |
 | 6 | buffer, empty, read, readInto, write, fill, list, fixed array and slice | buffer, memory | `test/host/transfers.ts` |
 | 6 | part, copyTo, overlap and invalid bounds | buffer, transfer | `test/host/parts.ts` |
