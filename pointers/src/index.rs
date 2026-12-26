@@ -23,20 +23,21 @@ impl<T> Clone for Pointer<T> {
 impl<T> Pointer<T> {
     /// # Safety
     /// The displacement stays in the original allocation or one past it.
-    pub unsafe fn offset(self, delta: i64) -> Self {
+    pub unsafe fn offset(&self, delta: i64) -> Self {
         Self(unsafe { self.0.offset(delta as isize) })
     }
 
     /// # Safety
     /// Read a live, aligned, initialized Plain element without a writer.
-    pub unsafe fn read(self) -> T {
+    pub unsafe fn read(&self) -> T {
         unsafe { self.0.read() }
     }
 
     /// # Safety
     /// The caller owns exclusive access to a complete Plain element.
-    pub unsafe fn write(self, value: T) {
-        unsafe { self.0.write(value) }
+    /// Plain values can be copied bitwise and have no destructor.
+    pub unsafe fn write(&self, value: &T) {
+        unsafe { self.0.write(std::ptr::read(value)) }
     }
 }
 
@@ -63,7 +64,7 @@ pub fn heapAllocate<T>(count: u32) -> Result<Pointer<T>, Failure> {
 
 /// # Safety
 /// Return a live heapAllocate block exactly once with its original count.
-pub unsafe fn freeBlock<T>(first: Pointer<T>, count: u32) {
+pub unsafe fn freeBlock<T>(first: &Pointer<T>, count: u32) {
     let layout = Layout::array::<T>(count as usize).expect("original allocation layout");
     if layout.size() != 0 {
         unsafe { dealloc(first.0.cast(), layout) };
@@ -73,7 +74,7 @@ pub unsafe fn freeBlock<T>(first: Pointer<T>, count: u32) {
 /// # Safety
 /// The source prefix is initialized. The destination is disjoint and writable.
 /// Both pointers are aligned and valid for count Plain elements.
-pub unsafe fn copyPrefix<T>(target: Pointer<T>, source: Pointer<T>, count: u32) {
+pub unsafe fn copyPrefix<T>(target: &Pointer<T>, source: &Pointer<T>, count: u32) {
     unsafe { source.0.copy_to_nonoverlapping(target.0, count as usize) };
 }
 

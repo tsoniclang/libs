@@ -49,7 +49,9 @@ never outlives it. A pointer cannot be sent to another thread.
 
 The native root exposes index.rs. Pointer is transparent over a raw
 mutable pointer. It keeps the provenance of the original range. It
-implements neither Send nor Sync. Both view and edit borrow the pointer
+implements neither Send nor Sync. Read inputs borrow the pointer wrapper,
+including receivers, release and prefix transfer. A write copies one Plain
+element from its read input. Both view and edit borrow the pointer
 field for the lifetime of their slice. The caller proves that the
 selected elements are initialized and remain accessible for that loan.
 The compiler checks Plain and the 16-byte alignment ceiling. The heap
