@@ -1,7 +1,8 @@
 # Plain addresses and allocation
 
-[Storage and addresses](https://github.com/tsoniclang/tsonic/blob/main/spec/current/lld/30-memory.md)
-defines the contracts, including the owner's last visible use.
+[Storage and addresses](https://github.com/tsoniclang/tsonic/blob/main/spec/current/lld/target-access/30-memory.md)
+defines the contracts, including the owner's last visible use. Mojo
+provides this package. JavaScript reports LINK07 at the import.
 
 ## Files and calls
 

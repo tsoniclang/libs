@@ -1,7 +1,8 @@
 # Unfilled storage
 
-[Storage and addresses](https://github.com/tsoniclang/tsonic/blob/main/spec/current/lld/30-memory.md)
+[Storage and addresses](https://github.com/tsoniclang/tsonic/blob/main/spec/current/lld/target-access/30-memory.md)
 defines the two constructors, the element bound and the conditions on use.
+Both JavaScript and Mojo provide this package.
 
 ## Files and calls
 
