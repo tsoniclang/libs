@@ -1,34 +1,33 @@
 # @tsonic/json
 
 Read and write JSON with Tsonic types. Both targets import `@tsonic/json`.
-Use the npm package with Node 26 from 26.13.1 or the Pixi package
-`json` with Mojo 1.3.0 on Linux x64 and glibc 2.38 or later.
-For JavaScript install the package with `npm install @tsonic/json`.
+Install `@tsonic/json` with npm on both targets. JavaScript uses
+Node 26 from 26.13.1. Mojo uses version 1.3.0 on Linux x64 with glibc
+2.38 or later.
 
 ## Use the package with Mojo
 
-Create `pixi.toml` in an empty directory. Replace `file:///path/to/channel`
-with the absolute URL of a channel containing the packages. This example
-uses Linux x64 with glibc 2.38 or later.
+In an empty folder on Linux x64 with glibc 2.38 or later, create
+`pixi.toml` for the native packages.
 
 ```toml
 [workspace]
 name = "app"
-channels = ["file:///path/to/channel", "https://conda.modular.com/max", "conda-forge"]
+channels = ["https://conda.modular.com/max", "conda-forge"]
 platforms = [{ subdir = "linux-64", glibc = "2.38" }]
 
 [dependencies]
-tsonic-mojo = "*"
 mojo = "==1.3.0"
-json = "*"
-
-[tasks]
-build = "tsonic-mojo build && mojo build -I out/mojo out/mojo/start.mojo -o app"
 ```
+
+Install the compiler and library with npm.
 
 ```sh
 pixi install
-pixi run tsonic-mojo new
+npm init -y
+npm install --save-dev tsonic @tsonic/mojo
+npm install @tsonic/json
+npx tsonic new mojo
 ```
 
 Replace `src/main.ts` with this program.
@@ -50,8 +49,9 @@ export function main(): void {
 Build the program and run it.
 
 ```sh
-pixi run tsonic-mojo check
-pixi run build
+pixi run npx tsonic check
+pixi run npx tsonic build
+pixi run mojo build -I out/mojo out/mojo/start.mojo -o app
 ./app
 ```
 
