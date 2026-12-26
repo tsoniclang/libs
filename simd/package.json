@@ -10,6 +10,6 @@
     },
     "publishConfig": { "access": "public" },
     "type": "module",
-    "files": ["src", "tsonic.json"],
+    "files": ["src", "Cargo.toml", "tsonic.json"],
     "scripts": {"test": "node test/run.mjs"}
 }

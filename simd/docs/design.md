@@ -14,7 +14,7 @@ neither a device nor a second Tsonic package.
 | `vector.ts`, `vector.rules.json`, `vector.mojo`, `vector.mjs` | Vector, Mask, lane storage and arithmetic | none |
 
 `src/__init__.mojo` makes this a Mojo package. `tsonic.json` and
-`package.json` list the modules, two targets and shipped files.
+`package.json` list the modules, three targets and shipped files.
 The ordinary library limits apply. Keep every file at most 600 lines,
 functions at most 60 lines, up to five inputs excluding the receiver
 and 20 names per folder after grouping companions.
@@ -60,6 +60,17 @@ also implement AND and the left shift. JavaScript uses the same lane width
 and clamps the exact sum, using BigInt for 64-bit lanes. The mask queries count nonzero
 bytes. For a shuffle read the constant positions in order, checking the
 array subscript in the selected vector.
+
+## Rust lanes
+
+The Rust root links vector.rs and whole.rs. Packed is a transparent
+array with scalar alignment. Complete blocks use std::arch SSE2 on
+x86-64 or NEON on AArch64 for float32 and float64. Scalar tails use
+the same operators. Multiply-add rounds each operation separately.
+The reduction folds from zero in index order, wrapping at integer
+lane width. Short floats use the runtime scalar types. The whole
+operations use integer AND, wrapping shift and saturating addition.
+Inactive mask lanes never form an address into the source.
 
 ## Access
 
