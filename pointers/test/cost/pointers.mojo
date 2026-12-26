@@ -19,7 +19,10 @@ struct Arena(Movable):
         self.first[] = start + count
         return self.first.unsafe_offset(Int(start))
 
-    def __del__(deinit self):
+    def used(self) -> UInt32:
+        return self.first[]
+
+    def __deinit__(deinit self):
         self.first.unsafe_free()
 
 
@@ -61,7 +64,7 @@ def batch(seed: UInt32) raises -> UInt32:
         total += left.data[unsafe_offset=i]
     for i in range(Int(right.count)):
         total += right.data[unsafe_offset=i]
-    return total + arena.first[]
+    return total + arena.used()
 
 
 def bench(name: String) raises -> Tuple[Int, UInt32]:
