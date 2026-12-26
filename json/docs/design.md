@@ -49,11 +49,12 @@ and their companions.
 
 | Module folder | Owns | May import | Public files | Part | Tests |
 | --- | --- | --- | --- | --- | --- |
-| `src` | Typed JSON input and output | — | `index.ts` | Typed functions, reading and writing, unions and failures | `test/cases`, `test/refused` |
+| `src` | Typed JSON input and output | — | `index.ts` | Typed functions, reading and writing, unions and failures | `test/cases`, `test/cost`, `test/refused` |
 
 | Test folder | Files |
 | --- | --- |
 | `test/cases` | `test/cases/basic.ts`, `test/cases/classes.ts`, `test/cases/collections.ts`, `test/cases/construct.ts`, `test/cases/depth.ts`, `test/cases/errors.ts`, `test/cases/nested-unions.ts`, `test/cases/numbers.ts`, `test/cases/objects.ts`, `test/cases/optional.ts`, `test/cases/paths.ts`, `test/cases/syntax.ts`, `test/cases/unions.ts` |
+| `test/cost` | `test/cost/json.ts`, `test/cost/json.mjs`, `test/cost/json.mojo` |
 | `test/refused` | `test/refused/finish.ts`, `test/refused/finish.txt`, `test/refused/hidden.ts`, `test/refused/hidden.txt`, `test/refused/incomplete.ts`, `test/refused/incomplete.txt`, `test/refused/internal.ts`, `test/refused/internal.txt`, `test/refused/private.ts`, `test/refused/private.txt`, `test/refused/set.ts`, `test/refused/set.txt` |
 
 A file has at most 600 lines, preferably 500. A folder has at most 20
@@ -229,6 +230,22 @@ one level above the package's parent.
 | `test/cases/paths.ts` | Empty and quoted names, nested indices, the first nonfinite value, UTF-16 offsets after a supplementary character, and a failed constructor at its own path |
 | `test/cases/objects.ts` | Empty class and map output, indentation of a map with key and value pairs, a borrowed input after both writer calls, selection by a nullable nested field, lookup and duplicate detection on either side of the ninth member |
 | `test/refused/set.ts`, `test/refused/set.txt` | A set has no type description, so the compiler reports AST02 |
+
+## Paired measurements
+
+Run the [paired measurements](https://github.com/tsoniclang/node-js/blob/main/docs/design.md#paired-measurements)
+on one core. Require identical results before comparing times. Keep
+measurements separate from declaration coverage and ordinary tests.
+
+Time class parsing, class writing, list parsing and list writing
+separately. Construct the input before the timed loop. The same Tsonic
+client runs with both targets. Compare JavaScript to JSON.parse with
+checked fields and a constructor and JSON.stringify. Compare Mojo to
+direct json-c calls converting to and from the same typed fields.
+Exercise the same well-formed documents and verify all decoded fields
+and exact serialized text. A successful comparison covers this input
+shape only. Duplicate rejection and number spelling remain independent
+correctness requirements.
 
 ## Measurements on 2026-12-26
 
