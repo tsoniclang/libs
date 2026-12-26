@@ -62,7 +62,7 @@ device functions on NVIDIA, AMD and Apple.
 | `cells.load(i)` and `store(i, value)` | check before forming an address | try count, zero on empty, and the largest index |
 | `cells.loadAt(i)` and `storeAt(i, value)` | the same pointer operations without the comparison | compare valid indices with the checked pair, refuse use outside `unsafe` |
 | `at.shared<T, N>()` | one typed group array for each static call site, with that site's number as the last compile-time argument | use two arrays of the same size in the same kernel |
-| `at.shared(room)` | offset a [dynamic shared allocation](https://max.modular.com/gpu/memory/) in bytes, then use the element type | give two rooms different offsets, including a nonzero aligned offset |
+| `at.shared(room)` | The `cells` role marks the room active in this variant. Offset a [dynamic shared allocation](https://max.modular.com/gpu/memory/) in bytes, then use the element type | give two rooms different offsets, including a nonzero aligned offset |
 | `at.barrier()` | [MAX block barrier](https://max.modular.com/api/mojo/max/gpu/sync/sync/barrier/) | reverse the elements inside a group, refuse a divergent call |
 | `at.fence()` | order this thread's writes for the device, without waiting for another group | publish data then an atomic flag |
 | `at.has(feature)` | constant chosen by the target | omit an unsupported branch |
