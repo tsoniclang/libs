@@ -1,7 +1,8 @@
 # Tsonic GPU library
 
 `gpu:core` supplies queues, buffers, grids and the operations of a thread.
-`gpu:math` supplies scalar and vector operations. `gpu:algorithms` supplies
+`gpu:core` also exports `Vector` and `Mask` from `@tsonic/simd`.
+`gpu:math` supplies scalar operations. `gpu:algorithms` supplies
 map, zip, reduce, sum, min, max, scan, filter, sort, transpose and multiply.
 
 ## Mojo

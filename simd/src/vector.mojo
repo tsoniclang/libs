@@ -1,4 +1,4 @@
-from .scalar import numeric_type
+from tsonic_runtime.number import numeric_type
 
 
 def _width(n: Int) -> Int:

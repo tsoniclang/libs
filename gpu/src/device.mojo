@@ -8,7 +8,7 @@ from std.atomic import fence as device_fence
 from std.sys.intrinsics import likely
 from std.memory import MaybeUninit, unsafe_stack_allocation
 from .cooperate import voters, selected, wave_value, group_lane, group_value
-from .scalar import numeric_type
+from tsonic_runtime.number import numeric_type
 from std.bit import count_trailing_zeros
 from max.gpu.primitives.warp import shuffle_idx
 

@@ -1,6 +1,6 @@
 from std.atomic import Atomic
 from std.memory import bitcast
-from .scalar import numeric_type
+from tsonic_runtime.number import numeric_type
 
 
 @inline(.always)

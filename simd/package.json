@@ -1,0 +1,9 @@
+{
+    "name": "@tsonic/simd",
+    "version": "0.3.0",
+    "license": "MIT",
+    "description": "Fixed-width vectors and masks for Tsonic.",
+    "type": "module",
+    "files": ["src", "tsonic.json"],
+    "scripts": {"test": "node test/run.mjs"}
+}

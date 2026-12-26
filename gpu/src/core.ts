@@ -14,7 +14,7 @@ export { Limits } from "./memory";
 export { Mark, Steps } from "./schedule";
 export { Staging } from "./transfer";
 export { Float8, Int4x2 } from "./small";
-export { Vector, Mask } from "./vector";
+export { Vector, Mask } from "@tsonic/simd";
 export { Grid, Triple, line, plane, space } from "./shape";
 
 export type Queue = Gpu;
