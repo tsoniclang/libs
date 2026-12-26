@@ -1,17 +1,21 @@
 # @tsonic/simd
 
-Use Node 26.13.1 or later in the 26 series on Linux x64 with glibc or macOS 13.5 or later on Apple silicon. Keep optional dependencies enabled so npm can select the native compiler. [Set up the project](https://github.com/tsoniclang/tsonic/blob/main/docs/handbook/start/install.md).
+Use Node 26.13.1 or later in the 26 series on Linux x64 with glibc 2.38 or later, or macOS 13.5 or later on Apple silicon. Keep optional dependencies enabled so npm can select the native compiler. [Set up the project](https://github.com/tsoniclang/tsonic/blob/main/docs/handbook/start/install.md).
 
-Node has no native vector instructions for this API. `Vector` gives the
-same results but is much slower than a plain loop. Use it to share
-source across targets and use a loop for speed on JavaScript. The tests
-report JavaScript vector timings without a speed limit.
+The JavaScript implementation evaluates one lane at a time. Use
+`Vector` to share source across targets. For speed on JavaScript, use
+a plain loop. The tests report vector timings without a JavaScript speed limit.
 
-Install `@tsonic/simd` with npm in a Tsonic project for JavaScript or Mojo.
+[Tsonic 0.3.0](https://github.com/tsoniclang/tsonic/blob/main/docs/handbook/reference/targets.md#which-features-can-i-use) supports `@tsonic/simd` on JavaScript, Mojo, C# and Rust.
 
 ```sh
 npm install @tsonic/simd
 ```
+
+After installing the npm package, complete the native setup for your target.
+
+- [C#](https://github.com/tsoniclang/tsonic/blob/main/docs/handbook/csharp/libraries.md) requires `dotnet add reference node_modules/@tsonic/simd/simd.csproj` and `dotnet restore`.
+- [Rust](https://github.com/tsoniclang/tsonic/blob/main/docs/handbook/rust/libraries.md) requires `cargo add --path node_modules/@tsonic/simd` and `cargo fetch`.
 
 The element type and lane count are part of the type. A load takes a
 snapshot. The offset counts elements relative to the input slice.
@@ -31,7 +35,7 @@ An author using `unsafe(() => Vector.loadAt<float32, 4>(values, i))` or
 four lanes remain starting at `i`. This requirement also holds with `--test`.
 
 Arithmetic works lane by lane. `a.multiplyAdd(b, c)` computes `a * b + c`
-and may fuse the floating operations on Mojo. `a.less(b)` and `a.equal(b)`
+and may fuse the floating operations depending on the target. `a.less(b)` and `a.equal(b)`
 return masks. `a.choose(mask, b)` keeps the lanes of `a` with a true mask.
 `sum` and `dot` accumulate in increasing lane order. `min` and `max` need
 a nonempty vector. `cast<T>` applies the ordinary conversion to every lane.

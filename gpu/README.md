@@ -1,6 +1,6 @@
 # @tsonic/gpu
 
-Use Node 26.13.1 or later in the 26 series on Linux x64 with glibc or macOS 13.5 or later on Apple silicon. Keep optional dependencies enabled so npm can select the native compiler. [Set up the project](https://github.com/tsoniclang/tsonic/blob/main/docs/handbook/start/install.md).
+Use Node 26.13.1 or later in the 26 series on Linux x64 with glibc 2.38 or later, or macOS 13.5 or later on Apple silicon. Keep optional dependencies enabled so npm can select the native compiler. [Set up the project](https://github.com/tsoniclang/tsonic/blob/main/docs/handbook/start/install.md).
 
 `npm install @tsonic/gpu`
 
@@ -9,7 +9,9 @@ Use Node 26.13.1 or later in the 26 series on Linux x64 with glibc or macOS 13.5
 `gpu:math` supplies scalar operations. `gpu:algorithms` supplies
 map, zip, reduce, sum, min, max, scan, filter, sort, transpose and multiply.
 
-GPU execution requires a compatible Linux machine. It is unavailable on macOS.
+In [Tsonic 0.3.0](https://github.com/tsoniclang/tsonic/blob/main/docs/handbook/reference/targets.md#which-features-can-i-use) GPU execution requires Mojo and
+compatible Linux hardware. JavaScript checks kernels and reports no
+devices. C# and Rust reject imports from this package.
 
 ## Mojo
 
