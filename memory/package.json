@@ -1,0 +1,15 @@
+{
+    "name": "@tsonic/memory",
+    "version": "0.3.0",
+    "license": "MIT",
+    "description": "Create plain lists and fixed arrays to fill in Tsonic.",
+    "repository": {
+        "type": "git",
+        "url": "git+https://github.com/tsoniclang/libs.git",
+        "directory": "memory"
+    },
+    "publishConfig": { "access": "public" },
+    "type": "module",
+    "files": ["src", "tsonic.json", "pixi.toml"],
+    "scripts": { "test": "node test/run.mjs" }
+}
