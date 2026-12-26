@@ -33,12 +33,16 @@ export async function nativeRecords(project, library) {
 }
 
 export async function install(project, targets = ["js", "mojo"]) {
-    const { name, files } = JSON.parse(await readFile(join(root, "package.json"), "utf8"));
+    const { name, files, version } = JSON.parse(await readFile(join(root, "package.json"), "utf8"));
     const destination = join(project, "node_modules", name);
     await mkdir(dirname(destination), { recursive: true });
     await mkdir(destination);
     for (const path of ["package.json", "LICENSE", ...files]) {
         await cp(join(root, path), join(destination, path), { recursive: true });
+    }
+    const file = join(project, "package.json");
+    if (!existsSync(file)) {
+        await writeFile(file, JSON.stringify({ private: true, type: "module", dependencies: { [name]: version } }), { flag: "wx" });
     }
     if (targets.includes("mojo")) await environment(project);
 }
