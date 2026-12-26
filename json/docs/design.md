@@ -70,7 +70,7 @@ and their companions.
 | Test folder | Files |
 | --- | --- |
 | `test/cases` | `test/cases/basic.ts`, `test/cases/classes.ts`, `test/cases/cursor.ts`, `test/cases/collections.ts`, `test/cases/construct.ts`, `test/cases/depth.ts`, `test/cases/errors.ts`, `test/cases/nested-unions.ts`, `test/cases/numbers.ts`, `test/cases/objects.ts`, `test/cases/optional.ts`, `test/cases/paths.ts`, `test/cases/syntax.ts`, `test/cases/unions.ts` |
-| `test/cost` | `test/cost/json.ts`, `test/cost/json.mjs`, `test/cost/json.mojo` |
+| `test/cost` | `test/cost/json.ts`, `test/cost/json.mjs`, `test/cost/json.mojo`, `test/cost/json.rs` |
 | `test/native` | `test/native/probe.rs` |
 | `test/refused` | `test/refused/finish.ts`, `test/refused/finish.txt`, `test/refused/hidden.ts`, `test/refused/hidden.txt`, `test/refused/incomplete.ts`, `test/refused/incomplete.txt`, `test/refused/internal.ts`, `test/refused/internal.txt`, `test/refused/private.ts`, `test/refused/private.txt`, `test/refused/set.ts`, `test/refused/set.txt` |
 

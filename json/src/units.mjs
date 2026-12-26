@@ -1,3 +1,5 @@
+export function unitCount(text) { return text.length; }
+
 export function unit(text, offset) {
     if (offset === text.length) return 128;
     const code = text.charCodeAt(offset);

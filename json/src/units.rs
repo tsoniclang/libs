@@ -1,6 +1,9 @@
 use tsonic_runtime::Text;
 
 #[inline]
+pub fn unitCount(text: &str) -> u32 { text.len() as u32 }
+
+#[inline]
 pub fn unit(text: &str, offset: u32) -> u32 {
     match text.as_bytes().get(offset as usize).copied() {
         None => 128,
