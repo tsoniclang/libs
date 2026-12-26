@@ -10,7 +10,7 @@ neither a device nor a second Tsonic package.
 | Files | Owner | Imports within the package |
 | --- | --- | --- |
 | `index.ts` | Public names | vector, whole |
-| `whole.ts` | Whole-number bitwise operations, shifts and saturation | vector |
+| `whole.ts`, `whole.rules.json`, `whole.mojo`, `whole.mjs` | Whole-number bitwise operations, shifts and saturation | vector |
 | `vector.ts`, `vector.rules.json`, `vector.mojo`, `vector.mjs` | Vector, Mask, lane storage and arithmetic | none |
 
 `src/__init__.mojo` makes this a Mojo package. `tsonic.json` and
@@ -50,7 +50,10 @@ per input to each whole-number operation. Saturation compares the wrapped
 result with the first input. Adding a positive value or subtracting a
 negative value cannot make a result smaller unless it has wrapped. The
 opposite applies for a negative change. Clamp at the affected endpoint.
-An unsigned lane has zero for its minimum. The mask queries count nonzero
+An unsigned lane has zero for its minimum. For addition, Mojo uses
+the signed or unsigned saturating addition intrinsic. Its packed operations
+also implement AND and the left shift. JavaScript uses the same lane width
+and clamps the exact sum, using BigInt for 64-bit lanes. The mask queries count nonzero
 bytes. For a shuffle read the constant positions in order, checking the
 array subscript in the selected vector.
 
@@ -70,7 +73,11 @@ Before a gather or scatter check every index against the slice count.
 Before a masked load or store check only the active offsets. An inactive
 lane takes its fallback or leaves the destination unchanged. The At forms
 acknowledge the caller's obligation to prove all active positions in range
-and access each selected element with a single unsafe subscript. Repeated
+and access each selected element with a single unsafe subscript, except for
+the native gather. As with `loadAt`, the native gather reads the supplied
+positions without another check. For a single-vector shuffle, check positions
+in Tsonic and unroll small permutations on Mojo so that constant positions
+are visible when choosing the instruction. Repeated
 scatter indices observe the last write in lane order.
 
 ## Checks
