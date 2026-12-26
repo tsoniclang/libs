@@ -1,5 +1,6 @@
 from std.atomic import Atomic
 from std.memory import bitcast
+from .scalar import numeric_type
 
 
 @inline(.always)
@@ -54,22 +55,8 @@ def _change[
 def update[T: Movable & Deinitable, //, op: StaticString](
     address: MutPointer[T, _, address_space=_], value: T, test: T
 ) -> T:
-    comptime dtype = atomic_type[T]()
+    comptime dtype = numeric_type[T]()
     comptime S = Scalar[dtype]
     comptime P = Pointer[S, address.origin, address_space=address.address_space]
     var result = _change[op](rebind[P](address), rebind[S](value), rebind[S](test))
     return Pointer(to=result).unsafe_bitcast[T]().unsafe_take_pointee()
-
-
-def atomic_type[T: AnyType]() -> DType:
-    comptime if T == Int32:
-        return .int32
-    elif T == UInt32:
-        return .uint32
-    elif T == Int64:
-        return .int64
-    elif T == UInt64:
-        return .uint64
-    else:
-        comptime assert T == Float32, "Unsupported atomic element type"
-        return .float32

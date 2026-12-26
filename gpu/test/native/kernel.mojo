@@ -1,3 +1,4 @@
+from std.memory import bitcast
 from max.gpu.host import DeviceContext
 from src.device import At
 from src.memory import Note, View, Room
@@ -82,6 +83,44 @@ def _bounds(data: Words):
         data[unsafe_offset=5] = at.read(view)[0]
 
 
+@fieldwise_init
+struct Record(Movable):
+    var x: UInt32
+    var y: UInt32
+
+
+def _record(data: Words):
+    var one = Triple(1, 1, 1)
+    var at = At(NativeGrid(one, one, one), Note(data))
+    var view = View[Record](data.unsafe_offset(2).unsafe_bitcast[Record](), 1)
+    var pair = Record(47, 911)
+    at.set(view, pair, 1)
+    var read = at.cells(view).load(0, 2)
+    var tile = at.shared[Record, 1, 3]()
+    tile.store(0, read, 3)
+    at.barrier()
+    var again = tile.load(0, 4)
+    if again.x != 47 or again.y != 911:
+        at.note.record(3, 5)
+
+
+def _float(data: Words):
+    var one = Triple(1, 1, 1)
+    var at = At(NativeGrid(one, one, one), Note(data))
+    var cell = at.cells(View[Float32](data.unsafe_offset(2).unsafe_bitcast[Float32](), 1))
+    var na = bitcast[.float32](UInt32(0x7FC00005))
+    var other = bitcast[.float32](UInt32(0x7FC00006))
+    cell.store(0, -0.0, 1)
+    var a = cell.compareExchange(0, 0.0, 4.0, 2)
+    var b = cell.compareExchange(0, -0.0, na, 3)
+    var c = cell.compareExchange(0, other, 9.0, 4)
+    var d = cell.compareExchange(0, na, 3.0, 5)
+    if bitcast[.uint32](a) != 0x80000000 or bitcast[.uint32](b) != 0x80000000:
+        at.note.record(3, 6)
+    if bitcast[.uint32](c) != 0x7FC00005 or bitcast[.uint32](d) != 0x7FC00005 or cell.load(0, 7) != 3:
+        at.note.record(3, 8)
+
+
 def main() raises:
     var ctx = DeviceContext()
     var data = ctx.enqueue_create_buffer[.uint32](67)
@@ -122,4 +161,11 @@ def main() raises:
                 raise Error("atomic update")
         if result[0] != 0:
             raise Error("unexpected note")
+    ctx.enqueue_function[_record](data, grid_dim=1, block_dim=1)
+    if ctx.api() != "metal":
+        ctx.enqueue_function[_float](data, grid_dim=1, block_dim=1)
+    ctx.synchronize()
+    with data.map_to_host() as result:
+        if result[0] != 0:
+            raise Error("record or floating comparison")
     print("GPU kernel checks passed")

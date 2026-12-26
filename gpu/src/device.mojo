@@ -6,6 +6,16 @@ from .atomics import update
 from max.gpu import barrier as synchronize, external_memory
 from std.atomic import fence as device_fence
 from std.memory import MaybeUninit, unsafe_stack_allocation
+from .cooperate import voters, selected, wave_value, group_lane, group_value
+from .scalar import numeric_type
+from std.bit import count_trailing_zeros
+from max.gpu.primitives.warp import shuffle_idx
+
+
+trait Combine:
+    comptime T: TrivialRegisterPassable
+    def call(self, a: Self.T, b: Self.T) -> Self.T:
+        ...
 
 
 @fieldwise_init
@@ -13,6 +23,80 @@ struct Wave(ImplicitlyCopyable, TrivialRegisterPassable):
     var lane: UInt32
     var size: UInt32
     var index: UInt32
+    var _note: Note
+
+    @inline(.always)
+    def sum[T: TrivialRegisterPassable, //](self, value: T) -> T:
+        return rebind[T](wave_value["sum"](rebind[Scalar[numeric_type[T]()]](value), self.lane))
+
+    @inline(.always)
+    def min[T: TrivialRegisterPassable, //](self, value: T) -> T:
+        return rebind[T](wave_value["min"](rebind[Scalar[numeric_type[T]()]](value), self.lane))
+
+    @inline(.always)
+    def max[T: TrivialRegisterPassable, //](self, value: T) -> T:
+        return rebind[T](wave_value["max"](rebind[Scalar[numeric_type[T]()]](value), self.lane))
+
+    @inline(.always)
+    def scan[T: TrivialRegisterPassable, //](self, value: T) -> T:
+        return rebind[T](wave_value["scan"](rebind[Scalar[numeric_type[T]()]](value), self.lane))
+
+    @inline(.always)
+    def `and`[T: TrivialRegisterPassable, //](self, value: T) -> T:
+        return rebind[T](wave_value["and"](rebind[Scalar[numeric_type[T]()]](value), self.lane))
+
+    @inline(.always)
+    def `or`[T: TrivialRegisterPassable, //](self, value: T) -> T:
+        return rebind[T](wave_value["or"](rebind[Scalar[numeric_type[T]()]](value), self.lane))
+
+    @inline(.always)
+    def any(self, test: Bool) -> Bool:
+        return voters(test) != 0
+
+    @inline(.always)
+    def all(self, test: Bool) -> Bool:
+        return voters(not test) == 0
+
+    @inline(.always)
+    def votes(self, test: Bool) -> UInt64:
+        return voters(test)
+
+    @inline(.always)
+    def `from`[T: TrivialRegisterPassable, //](self, value: T, lane: UInt32, place: UInt32) -> T:
+        var source = lane
+        return rebind[T](selected(rebind[Scalar[numeric_type[T]()]](value), source, self.lane, self._note, place))
+
+    @inline(.always)
+    def up[T: TrivialRegisterPassable, //](self, value: T, n: UInt32, place: UInt32) -> T:
+        var source = self.lane - n
+        return rebind[T](selected(rebind[Scalar[numeric_type[T]()]](value), source, self.lane, self._note, place))
+
+    @inline(.always)
+    def down[T: TrivialRegisterPassable, //](self, value: T, n: UInt32, place: UInt32) -> T:
+        var source = self.lane + n if n < self.size else self.size
+        return rebind[T](selected(rebind[Scalar[numeric_type[T]()]](value), source, self.lane, self._note, place))
+
+    @inline(.always)
+    def swap[T: TrivialRegisterPassable, //](self, value: T, mask: UInt32, place: UInt32) -> T:
+        var source = self.lane ^ mask
+        return rebind[T](selected(rebind[Scalar[numeric_type[T]()]](value), source, self.lane, self._note, place))
+
+    @inline(.always)
+    def first[T: TrivialRegisterPassable, //](self, value: T) -> T:
+        var mask = voters(True)
+        return rebind[T](shuffle_idx(UInt(mask), rebind[Scalar[numeric_type[T]()]](value), UInt32(count_trailing_zeros(mask))))
+
+    @inline(.always)
+    def join[T: TrivialRegisterPassable, F: Combine, //](self, value: T, combine: F) -> T:
+        var mask = voters(True)
+        var left = mask
+        var result = value
+        while left != 0:
+            var index = UInt32(count_trailing_zeros(left))
+            var next = rebind[T](shuffle_idx(UInt(mask), rebind[Scalar[numeric_type[T]()]](value), index))
+            result = next if left == mask else rebind[T](combine.call(rebind[F.T](result), rebind[F.T](next)))
+            left &= left - 1
+        return result
 
 
 @inline(.always)
@@ -40,7 +124,7 @@ struct At(ImplicitlyCopyable, TrivialRegisterPassable):
         self.index = _linear(self.`global`, grid.extent)
         var local = _linear(self.thread, grid.threads)
         var size = UInt32(WARP_SIZE)
-        self.wave = Wave(local % size, size, local // size)
+        self.wave = Wave(local % size, size, local // size, note)
 
     def active(self) -> Bool:
         return (
@@ -78,6 +162,37 @@ struct At(ImplicitlyCopyable, TrivialRegisterPassable):
         var base = external_memory[UInt8, address_space=.shared, alignment=16]()
         var data = base.unsafe_offset(Int(room.offset)).unsafe_bitcast[T]()
         return Cells[T](None, data, room.count, self.note)
+
+    def _threads(self) -> UInt32:
+        var dims = self.grid.threads
+        return dims.x * dims.y * dims.z
+
+    @inline(.always)
+    def sum[T: TrivialRegisterPassable, //](self, value: T) -> T:
+        var index = _linear(self.thread, self.grid.threads)
+        return rebind[T](group_value["sum"](rebind[Scalar[numeric_type[T]()]](value), index, self._threads()))
+
+    @inline(.always)
+    def min[T: TrivialRegisterPassable, //](self, value: T) -> T:
+        var index = _linear(self.thread, self.grid.threads)
+        return rebind[T](group_value["min"](rebind[Scalar[numeric_type[T]()]](value), index, self._threads()))
+
+    @inline(.always)
+    def max[T: TrivialRegisterPassable, //](self, value: T) -> T:
+        var index = _linear(self.thread, self.grid.threads)
+        return rebind[T](group_value["max"](rebind[Scalar[numeric_type[T]()]](value), index, self._threads()))
+
+    @inline(.always)
+    def scan[T: TrivialRegisterPassable, //](self, value: T) -> T:
+        var index = _linear(self.thread, self.grid.threads)
+        return rebind[T](group_value["scan"](rebind[Scalar[numeric_type[T]()]](value), index, self._threads()))
+
+    @inline(.always)
+    def `from`[T: TrivialRegisterPassable, //](self, value: T, thread: UInt32, place: UInt32) -> T:
+        var index = _linear(self.thread, self.grid.threads)
+        if thread >= self._threads():
+            self.note.record(4, place)
+        return rebind[T](group_lane(rebind[Scalar[numeric_type[T]()]](value), index, thread, self._threads()))
 
     def barrier(self):
         synchronize()

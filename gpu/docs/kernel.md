@@ -16,7 +16,8 @@ On NVIDIA, AMD and Apple the native constructor reads
 a kernel, `active()` checks the three global coordinates against the
 logical extents. `index` counts x first, then y, then z within these
 extents, independent of padding. The host checks each extent and the
-product for overflow. Positions require no feature. Compare every
+product for overflow. Only the readonly fields `group`, `grid` and
+`wave.size` promise a uniform result within their group. Positions require no feature. Compare every
 position on an uneven plane and a three-dimensional grid, including
 the first and last active threads and untouched padding.
 
@@ -90,13 +91,14 @@ native comparison uses bits even with floating-point arguments.
 `test/native/kernel.mojo` checks all coordinates in a padded space,
 independence of same-sized static tiles, room offsets, visibility through
 a barrier, previous values of atomic operations, colliding updates across
-groups and the first note for an invalid index. It reuses the device after
+groups, comparison of signed zero and NaN bits, a record transfer
+and the first note for an invalid index. It reuses the device after
 the error. It runs on a physical card. Cross-compilation checks target
 availability separately from execution.
 
 `src/device.mojo` imports shape, memory and atomics. The native class
 fields use the same names as the declarations, with no application
-constructor. `src/atomics.mojo` uses only the standard library. The
+constructor. `src/atomics.mojo` uses the standard library and `src/scalar.mojo`. The
 shared address keeps the shared space through reads and writes. For
 plain records the transfer copies exactly the bytes of the type, with no
 application copy, destructor or implicit conversion.
@@ -109,3 +111,43 @@ weak comparison. Retry while the observed bits equal the expected bits,
 including floating-point NaNs and signed zero. This gives the strong
 operation to the caller. MAX `min` and `max` atomics have no old-value
 result. The same comparison loop supplies that result on every device.
+
+## Waves and groups
+
+The numeric operations accept any of the twelve scalar numbers. The two
+bit operations accept integers. `src/scalar.mojo` maps the declared
+numeric parameter to its Mojo scalar kind. Atomics, collectives, vectors
+and math use that same mapping. `src/device.mojo` gives the named
+methods and `src/cooperate.mojo` exchanges the values. All methods run
+on the device, take the caller's position and return a scalar. Only
+`join` calls user code, a statically bound device function.
+
+A wave operation includes the lanes executing it together. For CUDA
+[the target's active mask](https://github.com/llvm/llvm-project/blob/main/llvm/include/llvm/IR/IntrinsicsNVVM.td)
+selects the participants before voting. MAX's 32-bit CUDA vote uses a
+full mask, so the vote here passes the current mask to the same
+`llvm.nvvm.vote.ballot.sync` intrinsic. HIP and Metal use MAX's vote.
+All three use [MAX shuffles](https://max.modular.com/api/mojo/max/gpu/primitives/warp/).
+A 32-lane wave zeroes the high half of a vote. A lane never reads from
+a partially participating wave without testing membership.
+
+| Operation | Result |
+| --- | --- |
+| `wave.sum`, `min`, `max`, `and`, `or` | Combine active values. For a prefix of lanes double the stride at each step. Otherwise visit the set bits of the mask. |
+| `wave.scan` | Sum of the participating lanes before the caller. The first has zero. |
+| `wave.any`, `all`, `votes` | Whether any or all participants agree, or their uint64 bit mask. |
+| `wave.from`, `first`, `up`, `down`, `swap` | Select a lane by number, first participant, subtraction, addition or exclusive or. An inactive or out-of-range selection records code 4 and gives zero. |
+| `wave.join(value, combine)` | Fold in lane order. The native input has a concrete `Combine` with associated scalar `T` and `call(a, b)`. Each lane uses its own capture. |
+| `at.sum`, `min`, `max`, `scan` | Combine the whole group. Store one subtotal per wave. The first wave combines the subtotals and supplies each wave with the result or its exclusive offset. |
+| `at.from(value, thread)` | Broadcast the given linear thread's value. The index may differ per caller. An invalid index records code 4 and gives zero. |
+
+The group operations carry the barrier rule. A barrier precedes every
+read from other waves' scratch storage and precedes its reuse. On the
+three targets a group has at most 1024 threads. At 32 lanes or more
+this needs at most 32 subtotals. The broadcast needs one value per
+thread. Wave operations allocate no shared storage.
+
+`test/native/waves.mojo` covers a multidimensional group spanning a
+wave boundary, a final partial wave, alternating participants, votes,
+lane exchanges, an inactive source, a custom combine, and all group
+operations. A bad lane does not skip a later barrier.
