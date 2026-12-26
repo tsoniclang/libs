@@ -2,7 +2,7 @@
 
 [Storage and addresses](https://github.com/tsoniclang/tsonic/blob/main/spec/current/lld/target-access/30-memory.md)
 defines the two constructors, the element bound and the conditions on use.
-Both JavaScript and Mojo provide this package.
+JavaScript, Mojo and C# provide this package.
 
 ## Files and calls
 
@@ -20,8 +20,8 @@ number. The empty `src/__init__.mojo` marks a package.
 Each adapter makes fresh storage with no callback, shared variable or
 retained input. Either may run on any thread. The dynamic form checks
 the element count against the representable native byte size and can
-fail. The fixed form needs no dynamic size calculation. Neither operation
-defines a recovery path for exhaustion of the process heap.
+fail. The fixed form needs no dynamic size calculation. The dynamic operation can report allocation failure on C#.
+Exhaustion of fixed storage ends the process.
 
 ## Checks
 
@@ -54,3 +54,29 @@ offset changed the Tsonic to handwritten ratio from 1.361 to 0.701.
 Comparing loops at equal offsets modulo 32 gave 1.007 at offset 0 and
 0.947 at offset 16. The ordinary test uses the unmodified binaries and
 checks every result. Other Mojo memory pairs retain the 1.1 limit.
+
+## C# storage
+
+The memory.csproj provider in src/index.cs transfers a native address and
+unsigned element count. Empty storage has address zero. The caller adopts
+the result and frees it with NativeMemory.Free. Even an unmanaged type may
+contain counted descriptors. NativeMemory.AllocZeroed gives them empty
+claims and lets the system supply fresh zero pages without a separate fill
+loop. A managed array could not transfer ownership through this ABI.
+The source still requires initialization before use.
+
+The fixed extent is checked before allocation. The dynamic operation
+translates an allocation failure to InvalidOperationException so the
+adapter can deliver a Tsonic error. The fixed operation cannot fail by
+contract. Exhaustion there calls FailFast.
+
+The probe in test/native/Probe.cs covers empty storage, descriptor slots,
+fixed half precision and mismatched extents. It compares reserving and
+releasing 16 MiB with the same native allocator called directly.
+
+Run the native probe from the package directory with
+`dotnet publish memory.csproj -c Release -p:Probe=true -o .temp/probe`
+and execute `.temp/probe/memory`. The normal build includes only the provider.
+The probe checks results and prints provider and direct C# ticks for
+15 alternating pairs after warmup. Divide the two minima. The limit is 1.10.
+This measures the native entry, excluding compiler adapters.
