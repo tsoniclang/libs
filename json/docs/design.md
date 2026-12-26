@@ -10,17 +10,15 @@ some 64-bit integers. Building a dictionary first would hide duplicate keys.
 ## Package boundary
 
 Clients on both targets import the public functions from `@tsonic/json`.
-The npm archive contains the Tsonic source, its manifest, package
-metadata and README. For Mojo the conda recipe takes the same version,
-unscoped name, license and file list from the package metadata. The
-installed source and manifest belong under `share/tsonic/json`. Check
-the README example against the npm archive with JavaScript and the
-conda package installed by pixi with Mojo.
+The same npm archive serves JavaScript and Mojo. It contains the Tsonic
+sources, `tsonic.json`, the package metadata, README and `pixi.toml`.
+The latter specifies the Mojo compiler version for the project's Pixi
+environment. Check the README example against that archive on both targets.
 
 | File | Responsibility |
 | --- | --- |
 | package.json | Installed package contents and test command |
-| recipe.yaml | Conda package for Mojo and its dependency on the compiler |
+| pixi.toml | Required Mojo compiler version |
 | tsonic.json | Package name, supported targets and private modules |
 | src/index.ts | The public functions below |
 | src/reader.ts | Syntax, document tokens, lookup, positions and input paths |
