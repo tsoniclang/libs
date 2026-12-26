@@ -15,7 +15,7 @@ export declare class At implements ImplicitlyCopyable {
     readonly grid: Grid;
     readonly wave: Wave;
 
-    read<T extends Plain>(buffer: Buffer<T>): origins<Slice<T>, buffer>;
+    read<T extends Plain>(buffer: Buffer<T>): borrow<Slice<T>, buffer>;
     set<T extends Plain>(buffer: Buffer<T>, value: T): void;
     cells<T extends Plain>(buffer: Buffer<T>): Cells<T>;
     shared<T extends Plain, N extends comptime<uint32>>(): Cells<T>;
