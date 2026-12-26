@@ -1,0 +1,8 @@
+{
+    "name": "@tsonic/gpu",
+    "version": "0.1.0",
+    "license": "MIT",
+    "description": "Tsonic device queues, buffers and kernels.",
+    "type": "module",
+    "files": ["src", "tsonic.json"]
+}

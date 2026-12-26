@@ -1,0 +1,193 @@
+from tsonic_runtime.loop import Loop
+from tsonic_runtime.task import Pending, Work
+from max.gpu.host import DeviceContext, DeviceBuffer, HostBuffer, DeviceEvent
+from std.memory import ArcPointer, unsafe_memcpy
+from std.sys import size_of, align_of
+from std.atomic import Atomic
+
+@fieldwise_init
+struct Note(ImplicitlyCopyable, TrivialRegisterPassable):
+    var data: Pointer[UInt32, MutUntrackedOrigin]
+
+    def record(self, code: UInt32, place: UInt32):
+        var seen = UInt32(0)
+        while not Atomic[UInt32].compare_exchange[
+            success_ordering=.relaxed, failure_ordering=.relaxed, weak=True
+        ](self.data, seen, code):
+            if seen != 0:
+                return
+        self.data[unsafe_offset=1] = place
+
+@fieldwise_init
+struct View[T: Movable & Deinitable](ImplicitlyCopyable, TrivialRegisterPassable):
+    var data: Pointer[Self.T, MutUntrackedOrigin]
+    var count: UInt32
+
+@fieldwise_init
+struct Room[T: Movable & Deinitable](ImplicitlyCopyable, TrivialRegisterPassable):
+    var offset: UInt32
+    var count: UInt32
+
+
+struct Stream(Movable):
+    var ctx: DeviceContext[]
+    var slot: DeviceBuffer[DType.uint32]
+    var places: Dict[UInt32, String]
+
+    def __init__(out self, ctx: DeviceContext[]) raises:
+        self.ctx = ctx
+        self.slot = ctx.enqueue_create_buffer[.uint32](2)
+        ctx.enqueue_memset(self.slot, 0)
+        self.places = {}
+
+
+struct NativeQueue(ImplicitlyCopyable, Identifiable):
+    var state: ArcPointer[Stream]
+
+    def __init__(out self, ctx: DeviceContext[]) raises:
+        self.state = ArcPointer(Stream(ctx))
+
+    def __is__(self, other: Self) -> Bool:
+        return self.state is other.state
+
+    def note(self) -> Note:
+        return Note(self.state[].slot.unsafe_ptr().unsafe_origin_cast[MutUntrackedOrigin]())
+
+    def ctx(self) -> DeviceContext[]:
+        return self.state[].ctx
+
+
+@fieldwise_init
+struct Allocation(ImplicitlyCopyable):
+    var home: NativeQueue
+    var storage: DeviceBuffer[DType.uint8]
+
+
+def size[T: Movable & Deinitable](count: UInt32) raises -> Int:
+    if count != 0 and Int(count) > Int.max // size_of[T]():
+        raise Error("GPU allocation exceeds the address space")
+    return Int(count) * size_of[T]()
+
+
+@fieldwise_init
+struct NativeBuffer[T: Movable & Deinitable](ImplicitlyCopyable, Identifiable):
+    var allocation: ArcPointer[Allocation]
+    var start: UInt32
+    var count: UInt32
+
+    def __is__(self, other: Self) -> Bool:
+        return self.allocation is other.allocation and self.start == other.start and self.count == other.count
+
+    def view(self) -> View[Self.T]:
+        var address = self.allocation[].storage.unsafe_ptr().unsafe_origin_cast[MutUntrackedOrigin]()
+        return View[Self.T](address.unsafe_bitcast[Self.T]().unsafe_offset(Int(self.start)), self.count)
+
+    def bytes(self) raises -> DeviceBuffer[DType.uint8]:
+        return self.allocation[].storage.create_sub_buffer[.uint8](
+            size[Self.T](self.start), size[Self.T](self.count)
+        )
+
+
+@fieldwise_init
+struct NativeRoom[T: Movable & Deinitable](ImplicitlyCopyable, TrivialRegisterPassable):
+    var count: UInt32
+
+
+def allocate[T: Movable & Deinitable](queue: NativeQueue, count: UInt32) raises -> NativeBuffer[T]:
+    var storage = queue.ctx().enqueue_create_buffer[.uint8](max(1, size[T](count)))
+    return NativeBuffer[T](ArcPointer(Allocation(queue, storage)), 0, count)
+
+
+def empty[T: Movable & Deinitable](queue: NativeQueue, count: UInt32) raises -> NativeBuffer[T]:
+    var buffer = allocate[T](queue, count)
+    queue.ctx().enqueue_memset(buffer.allocation[].storage, 0)
+    return buffer
+
+
+def part[T: Movable & Deinitable, //](value: NativeBuffer[T], start: UInt32, count: UInt32) raises -> NativeBuffer[T]:
+    if start > value.count or count > value.count - start:
+        raise Error("GPU part exceeds the buffer")
+    return NativeBuffer[T](value.allocation, value.start + start, count)
+
+
+def firstQueue() raises -> Optional[NativeQueue]:
+    if DeviceContext.number_of_devices() == 0:
+        return None
+    return NativeQueue(DeviceContext())
+
+
+def upload[T: Movable & Deinitable, //](queue: NativeQueue, values: Span[T, _]) raises -> NativeBuffer[T]:
+    if len(values) > Int(UInt32.max):
+        raise Error("GPU buffer count exceeds uint32")
+    var result = allocate[T](queue, UInt32(len(values)))
+    if len(values):
+        var host = queue.ctx().enqueue_create_host_buffer[.uint8](size[T](result.count))
+        unsafe_memcpy(dest=host.unsafe_ptr().unsafe_bitcast[T](), src=values.unsafe_ptr(), count=len(values))
+        queue.ctx().enqueue_copy(result.allocation[].storage, host)
+    return result
+
+
+struct Completion(Movable):
+    var event: DeviceEvent
+    var slot: HostBuffer[DType.uint32]
+    var places: Dict[UInt32, String]
+
+    def __init__(out self, queue: NativeQueue) raises:
+        var ctx = queue.ctx()
+        self.slot = ctx.enqueue_create_host_buffer[.uint32](2)
+        ctx.enqueue_copy(self.slot, queue.state[].slot)
+        ctx.enqueue_memset(queue.state[].slot, 0)
+        self.event = ctx.create_event()
+        ctx.stream().record_event(self.event)
+        self.places = queue.state[].places.copy()
+
+    def wait(self) raises:
+        self.event.synchronize()
+        var code = self.slot[0]
+        if code != 0:
+            var message = String("GPU failure")
+            if code == 1:
+                message = "GPU index out of range"
+            elif code == 2:
+                message = "GPU division by zero"
+            elif code == 4:
+                message = "Invalid GPU lane"
+            if self.slot[1] in self.places:
+                message += String(" at ", self.places[self.slot[1]])
+            raise Error(message)
+
+
+@fieldwise_init
+struct _Read[T: Movable & Deinitable](Work):
+    comptime Result = List[Self.T]
+    var completion: Completion
+    var host: HostBuffer[DType.uint8]
+    var values: List[Self.T]
+
+    def run(deinit self) raises -> Self.Result:
+        self.completion.wait()
+        if len(self.values):
+            unsafe_memcpy(
+                dest=self.values.unsafe_ptr(), src=self.host.unsafe_ptr().unsafe_bitcast[Self.T](),
+                count=len(self.values)
+            )
+        return self.values^
+
+
+def _read[T: Movable & Deinitable, //](buffer: NativeBuffer[T]) raises -> _Read[T]:
+    var queue = buffer.allocation[].home
+    var host = queue.ctx().enqueue_create_host_buffer[.uint8](max(1, size[T](buffer.count)))
+    if buffer.count:
+        queue.ctx().enqueue_copy(host, buffer.bytes())
+    var values = List[T]()
+    values.resize(unsafe_uninit_length=Int(buffer.count))
+    return _Read[T](Completion(queue), host, values^)
+
+
+def download[T: Movable & Deinitable, //](mut loop: Loop, buffer: NativeBuffer[T]) -> Pending[List[T]]:
+    try:
+        return loop.work(_read(buffer))
+    except error:
+        var result = Pending[List[T]](loop)
+        result.sender(loop).fail(String(error))
+        return result^
