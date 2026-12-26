@@ -1,7 +1,7 @@
 using System;
 using System.Diagnostics;
 using System.Runtime.InteropServices;
-using static index;
+using static tsonic.pointers.index;
 
 static unsafe class Probe
 {

@@ -1,3 +1,5 @@
+namespace tsonic.memory;
+
 using System;
 using System.Runtime.InteropServices;
 

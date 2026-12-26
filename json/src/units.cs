@@ -1,3 +1,5 @@
+namespace tsonic.json;
+
 using System;
 
 public static class units

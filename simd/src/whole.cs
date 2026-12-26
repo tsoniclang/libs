@@ -1,3 +1,5 @@
+namespace tsonic.simd;
+
 using System;
 using System.Numerics;
 using System.Runtime.Intrinsics;

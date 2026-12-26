@@ -1,3 +1,5 @@
+namespace tsonic.pointers;
+
 using System;
 using System.Runtime.InteropServices;
 
