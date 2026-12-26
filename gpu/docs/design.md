@@ -258,8 +258,13 @@ status, result and diagnostic. `test/support/structure.mjs` checks file
 ownership, limits, import edges and public roots. It reads TypeScript
 from TSONIC_ROOT (default ../../tsonic from the package root).
 `test/support/mojo.mjs` is the unchanged globals-js helper for Mojo
-structure checks. All clients in test/host, test/kernel and test/algorithms build for both
-targets. JavaScript runs discovery, numbers, vectors, conversions and slices. The remaining
+structure checks. Clients in test/host, test/kernel and test/algorithms build for both
+targets except those marked `.mojo.ts`. Only Mojo permits dropping an
+owned pending task. Its separate test drops a read and checks that the
+next read completes. A shared client holds the read across a timer and
+then awaits it. Both targets receive the same npm files for each Tsonic
+package in their project. JavaScript runs discovery, numbers, vectors,
+conversions and slices. The remaining
 programs require the device. Mojo runs each plus the standalone programs
 in test/native. The wait case uses the Node timers provider. The scripts
 take TSONIC_JS, TSONIC_MOJO_COMMAND, GPU_MOJO (or TSONIC_MOJO),
@@ -285,7 +290,7 @@ emulates a GPU.
 | 6 | buffer, empty, read, readInto, write, fill, list, fixed array and slice | buffer, memory | `test/host/transfers.ts` |
 | 6 | part, copyTo, overlap and invalid bounds | buffer, transfer | `test/host/parts.ts` |
 | 6 | staging, snapshot and pending lifetime | transfer | `test/host/staging.ts` |
-| 6, 9 | done, dropped wait, timer progress, first note, a lane fault before a group barrier, source line, post-barrier results and recovery | memory, native | `test/host/waits.ts`, `test/host/errors.ts` |
+| 6, 9 | done, dropped wait, timer progress, first note, a lane fault before a group barrier, source line, post-barrier results and recovery | memory, native | `test/host/waits.ts`, `test/host/abandon.mojo.ts`, `test/host/errors.ts` |
 | 7 | captured aliases, foreign views, static and dynamic room | native, memory | `test/host/aliases.ts` |
 | 12 | queue, queue.write, mark, reached, after and until | schedule, memory | `test/host/queues.ts` |
 | 12 | record, replay, capture failure and retained operands | schedule | `test/host/recording.ts` |
