@@ -1,5 +1,5 @@
 import { mkdtempSync, mkdirSync, readdirSync, writeFileSync, readFileSync, copyFileSync, rmSync, symlinkSync } from "node:fs";
-import { join, resolve } from "node:path";
+import { basename, join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { spawnSync } from "node:child_process";
 import assert from "node:assert/strict";
@@ -19,13 +19,24 @@ const builds = native ? [["mojo", []], [memory.name, memory]] : [["js", []]];
 function runJavaScript(cwd) {
     mkdirSync(join(cwd, "node_modules/@tsonic"), { recursive: true });
     symlinkSync(root, join(cwd, "node_modules/@tsonic/json"), "dir");
-    writeFileSync(join(cwd, "tsonic.json"), JSON.stringify({ main: "src/main.ts", targets: ["js"] }));
+    // Test the scanner cursor defensively with ill-formed host input.
+    // Direct callers normally have to supply well-formed strings.
+    const syntax = basename(cwd) === "syntax.ts";
+    const project = syntax ? { targets: { js: { exports: { "src/main.ts": ["main", "badEscape"] } } } }
+        : { main: "src/main.ts", targets: ["js"] };
+    writeFileSync(join(cwd, "tsonic.json"), JSON.stringify(project));
     writeFileSync(join(cwd, "package.json"), JSON.stringify({ private: true, type: "module", dependencies: { "@tsonic/json": "*" } }));
     const opts = { cwd, encoding: "utf8", timeout: 60000 };
     const build = cli ? spawnSync(process.execPath, [cli, "build"], opts) : spawnSync("tsonic", ["build", "js"], opts);
     if (build.error) throw build.error;
     if (build.status !== 0) return { ok: false, buildCode: build.status, errors: build.stderr, output: build.stdout };
-    const result = spawnSync(process.execPath, ["out/js/start.mjs"], opts);
+    const args = syntax ? ["--input-type=module", "--eval", `
+        import manifest from "./out/js/manifest.json" with { type: "json" };
+        const { main, badEscape } = await import("./out/js/" + manifest.exports[0].module);
+        main();
+        badEscape('"' + String.fromCharCode(0xd800), "2 — unexpected end");
+    `] : ["out/js/start.mjs"];
+    const result = spawnSync(process.execPath, args, opts);
     if (result.error) throw result.error;
     return { ok: true, code: result.status, output: result.stdout, errors: result.stderr };
 }

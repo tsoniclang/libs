@@ -10,7 +10,7 @@ function malformed(s: string, path: string): void {
     throw new Error("accepted malformed input");
 }
 
-function badEscape(source: string, detail: string): void {
+export function badEscape(source: string, detail: string): void {
     try { parse<string>(source); }
     catch (e) {
         if (e.message !== "$ at UTF-16 offset " + detail) throw move(e);
