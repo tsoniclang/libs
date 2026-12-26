@@ -70,7 +70,7 @@ The checked loop also tests the range for each vector. The unchecked loop
 advances from zero to the end in exact multiples of the vector length.
 Each timed dot contributes to a sum that the program checks. Every timed
 multiply-add updates the previous destination. Check all elements at the end.
- Both checked and unchecked pairs warm up before timing. Compare
+Both checked and unchecked pairs warm up before timing. Compare
 results first, then compare medians against the 1.10 limit in part 29.
 The kernel program of the GPU package tests both import paths and uses
 a vector as a buffer element.

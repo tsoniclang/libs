@@ -1,0 +1,6 @@
+{
+    "now": {"fails": false, "reenters": false, "thread": "program", "requires": "nothing", "inputs": []},
+    "report": {"fails": false, "reenters": false, "thread": "program", "requires": "nothing", "inputs": [{}, {}]},
+    "handDot": {"fails": true, "reenters": false, "thread": "program", "requires": "nothing", "inputs": [{"escapes": "no"}, {"escapes": "no"}, {}]},
+    "handAdd": {"fails": true, "reenters": false, "thread": "program", "requires": "nothing", "inputs": [{"escapes": "no"}, {"escapes": "no"}, {"escapes": "no", "writes": ["contents", "none"]}, {}]}
+}
