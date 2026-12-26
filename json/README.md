@@ -1,6 +1,8 @@
 # @tsonic/json
 
 Read and write JSON with Tsonic types. Both targets import `@tsonic/json`.
+Use the npm package with Node 26 from 26.13.1 or the Pixi package
+`json` with Mojo 1.3.0 on Linux x64 and glibc 2.38 or later.
 For JavaScript install the package with `npm install @tsonic/json`.
 
 ## Use the package with Mojo
