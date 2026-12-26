@@ -24,11 +24,17 @@ export async function main(): Task<void> {
     other.replay(actions);
     await other.done();
     for (const x of await b.read()) if (x !== 38) throw new Error("Second replay");
+    const c = other.empty<uint32>(3);
+    let failures: uint32 = 0;
+    try { gpu.record(q => a.copyTo(c)); } catch (error) { failures += 1; }
+    try { gpu.record(q => c.copyTo(b)); } catch (error) { failures += 1; }
+    try { gpu.record(q => { q.record(g => a.fill(4)); }); } catch (error) { failures += 1; }
+    if (failures !== 3) throw new Error("Cross-queue or nested recording");
     let refused = false;
     try {
         gpu.record(q => { throw new Error("record refused"); });
     } catch (error) {
-        refused = error.message.includes("record refused");
+        refused = error.message.contains("record refused");
     }
     if (!refused) throw new Error("Lost recording error");
     a.fill(10);

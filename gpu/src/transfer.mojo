@@ -47,7 +47,7 @@ def copyTo[T: Movable & Deinitable, //](source: NativeBuffer[T], destination: Na
     var to_ctx = to_queue.ctx()
     var src = source.bytes()
     var dst = destination.bytes()
-    if to_queue.state[].recording and from_ctx != to_ctx:
+    if from_ctx != to_ctx and (Bool(to_queue.state[].recording) or Bool(source.allocation[].home.state[].recording)):
         raise Error("Recorded copies must use a single queue")
     if (
         (source.allocation is destination.allocation)

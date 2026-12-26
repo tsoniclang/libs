@@ -51,7 +51,7 @@ struct Launch(Movable):
         var allocation = value.allocation
         if self.queue.ctx().device().id != allocation[].home.ctx().device().id:
             raise Error("GPU capture belongs to a different device")
-        if value.count != 0:
+        if mode != 0 and value.count != 0:
             var item = _Range(allocation, value.start, value.start + value.count, mode)
             for prior in self._uses:
                 if prior.conflicts(item):

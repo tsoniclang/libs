@@ -14,19 +14,19 @@ export async function main(): Task<void> {
     try {
         await earlier.reached();
     } catch (error) {
-        if (error.message.includes("first note") && error.message.includes("main.ts:")) count += 1;
+        if (error.message.contains("first note") && error.message.contains("main.ts:")) count += 1;
     }
     try {
         await gpu.done();
     } catch (error) {
-        if (error.message.includes("index")) count += 1;
+        if (error.message.contains("index")) count += 1;
     }
     await earlier.reached();
     gpu.each(1, at => at.set(output, uint32(7) / at.index));
     try {
         await output.read();
     } catch (error) {
-        if (error.message.includes("division")) count += 1;
+        if (error.message.contains("division")) count += 1;
     }
     if (count !== 3) throw new Error("Wrong error sequence");
     gpu.each(1, at => at.set(output, 9));

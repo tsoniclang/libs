@@ -20,7 +20,7 @@ export async function main(): Task<void> {
         try {
             gpu.each(1, at => at.set(output, uint32(bfloat16(at.index))));
         } catch (error) {
-            if (error.message.includes("bfloat16")) return;
+            if (error.message.contains("bfloat16")) return;
             throw error;
         }
         throw new Error("Missing feature accepted");

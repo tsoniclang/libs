@@ -36,9 +36,9 @@ device primitive exists.
 | `native.ts`, `native.rules.json`, `native.mojo`, `native.mjs` | kernel input boundary, launch, access and feature requirements | shape, memory, device |
 | `schedule.ts`, `schedule.rules.json`, `schedule.mojo`, `schedule.mjs` | marks, queue dependencies, capture and replay | memory |
 | `algorithms.ts` | gpu:algorithms exports | algorithms/linear, algorithms/order, algorithms/matrix |
-| `algorithms/linear.ts` | map, zip, reduce, sum, min, max, scan | core |
+| `algorithms/linear.ts` | map, zip, reduce, sum, min, max, scan | core, math |
 | `algorithms/order.ts` | filter, sort | core, linear |
-| `algorithms/matrix.ts` | Grid2, Grid3, multiply, transpose | core |
+| `algorithms/matrix.ts` | Grid2, Grid3, multiply, transpose | core, linear |
 
 The device page owns the inventories for device, vector and math.
 `README.md` gives installation and an example. The structure check enforces
@@ -82,7 +82,8 @@ in capture order. The encoded native type exposes `DeviceType`,
 `Launch.has(name)` queries the selected queue. `Launch.require(name)`
 reports the missing feature before enqueue. Only the package maps a host handle to a typed view or
 shared-memory offset. Values are copied then. Modes distinguish a read
-view from a write and unrestricted cell access. Reject an overlapping
+view from a write and unrestricted cell access. A capture in mode zero
+has no active use on this device. It cannot conflict with any other range. Reject an overlapping
 read-only and writable range in the same allocation even through aliases.
 Two disjoint subranges are independent. Reject foreign device memory.
 Dynamic room sizes contribute their aligned byte ranges to this launch.
@@ -187,8 +188,9 @@ recording immediately. Only private immutable device scratch may take
 that eager copy. A recorded kernel copies from scratch to the user buffer
 on each replay. Device-only copies and fills use the same recorded byte
 kernel. The graph retains input and output buffers and copy temporaries. A replay on another queue of the same device inserts a
-dependency in each direction around the recorded stream. Nested recording,
-host waits, or a transfer between devices during recording is an error.
+dependency in each direction around the recorded stream. While recording, the queue rejects nested recording, host waits and copies
+from or to another queue. Independent commands on other queues are
+unaffected.
 An error during capture releases the incomplete graph and leaves the
 queue usable. Recording uses the MAX implementation on CUDA and HIP.
 
@@ -206,18 +208,32 @@ the feature before enqueue. The device page describes `at.has`.
 ## Algorithms
 
 The algorithms are Tsonic over the same public operations as a client.
-Map uses one input per index and zip uses two equal-length inputs.
-Reduce uses an identity and a statically known combine function. Pair
-adjacent entries and carry an odd tail to the next level. Sum, min and
-max use that reduction. An empty sum gives zero. An empty minimum or
-maximum is an error. Scan forms ordered prefix totals. Filter records
-the keep decisions, scans their counts and scatters in original order.
-It waits for the selected count before returning an exact buffer part.
-Sort performs stable parallel merges. A tie retains the left input.
-Grid2 and Grid3 use checked row-major dimensions over a Buffer. Multiply
-checks the inner dimension, loads edge tiles with zero for missing
-elements and reaches each barrier uniformly. Transpose exchanges x
-and y. Neither operation requires matrix units.
+All take a Gpu or Queue as their first input. A function passed to an
+algorithm is selected at the call and is subject to the device rules.
+Each operand belongs to the selected device. Work follows that queue.
+
+- `map(gpu, from, to, change)` and `zip(gpu, left, right, to, join)` write
+  one value per input. Require equal counts and disjoint inputs and output.
+- `reduce(gpu, values, identity, join)` combines adjacent entries and
+  carries an odd tail to the next level. The associative join has the given
+  identity. The task returns the identity for an empty input. Sum, min and
+  max take a numeric buffer and use that same reduction. An empty sum
+  gives zero. An empty minimum or maximum is an error at the wait.
+- `scan(gpu, values)` produces inclusive numeric prefix sums in a new
+  buffer. Each pass adds the value one span to the left, using the previous
+  pass for every input. The span doubles until it covers the whole buffer.
+- `filter(gpu, values, keep)` records decisions, scans their counts and
+  scatters into distinct positions in original order. Its task reads just
+  the last count and returns the corresponding part of the output.
+- `sort(gpu, values, less)` returns a sorted buffer. Each merge pass pairs
+  adjacent runs. Each element finds its rank in the other run by binary
+  search. Right elements follow equal left elements. The comparison must
+  be a strict weak ordering. No pass writes to its input.
+- `new Grid2(values, width, height)` and `new Grid3(values, width, height, depth)`
+  use checked row-major dimensions over a Buffer, with x varying fastest.
+  Multiply checks the inner dimension, loads pairs of eight-by-eight tiles
+  with zero for missing elements and reaches both barriers uniformly.
+  Transpose exchanges x and y. Both return Grid2 and need no matrix units.
 
 ## Tests
 
@@ -229,8 +245,16 @@ subsequent changes in the working tree.
 
 `test/support/run.mjs` builds against the installed package and checks
 status, result and diagnostic. `test/support/structure.mjs` checks file
-ownership, limits, import edges and public roots. Tests with a physical
-device take the workspace GPU lock and have a time limit. A native-only
+ownership, limits, import edges and public roots. All clients in test/host, test/kernel and test/algorithms build for both
+targets. JavaScript runs discovery, numbers and vectors. The remaining
+programs require the device. Mojo runs each plus the standalone programs
+in test/native. The wait case uses the Node timers provider. The scripts
+take TSONIC_JS, TSONIC_MOJO_COMMAND, GPU_MOJO (or TSONIC_MOJO),
+TSONIC_NODE_JS, TSONIC_NODE_MOJO and TSONIC_RUNTIME. Use an absolute
+TSONIC_GPU_LOCK shared by all processes using the card. Each build and
+run has a time, output and memory bound. Node reports each failure and
+continues with independent clients. The command accepts one target
+(--js, --mojo, --native) and names without extensions to restrict a rerun. A native-only
 capability with no corresponding hardware is compiled and recorded as
 unexecuted. Neither the host nor the JavaScript target emulates a GPU.
 

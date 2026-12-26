@@ -14,6 +14,11 @@ export async function main(): Task<void> {
         refused = true;
     }
     if (!refused) throw new Error("Overlapping views");
+    gpu.each(4, at => {
+        if (at.has("tiles")) at.set(overlap, 1);
+        else at.set(output, at.read(input)[at.index]);
+    });
+    if ((await output.read())[3] !== 4) throw new Error("Inactive view conflicted");
     const room = gpu.room<uint32>(4);
     gpu.run(line(1, 4), at => {
         const local = at.shared<uint32, 4>();
