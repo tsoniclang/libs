@@ -1,5 +1,5 @@
 {
     "name": "gpu:",
     "targets": ["js"],
-    "internal": ["buffer", "device", "memory", "native", "shape", "transfer", "schedule", "small"]
+    "internal": ["buffer", "device", "memory", "native", "shape", "transfer", "schedule", "small", "vector"]
 }

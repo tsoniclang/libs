@@ -1,0 +1,9 @@
+{
+    "Packed": {"category": "value", "device": true, "types": [{"takes": "any"}]},
+    "Packed.constructor": {"device": true, "deviceRole": "uniform", "fails": false, "reenters": false, "thread": "any", "requires": "nothing", "inputs": [{"escapes": "no"}, {}]},
+    "Packed.lanes": {"device": true, "deviceRole": "uniform", "fails": false, "reenters": false, "thread": "any", "requires": "nothing", "receiver": {}, "inputs": []},
+    "Packed.plus": {"device": true, "deviceRole": "uniform", "fails": false, "reenters": false, "thread": "any", "requires": "nothing", "receiver": {}, "inputs": [{}]},
+    "Packed.minus": {"device": true, "deviceRole": "uniform", "fails": false, "reenters": false, "thread": "any", "requires": "nothing", "receiver": {}, "inputs": [{}]},
+    "Packed.times": {"device": true, "deviceRole": "uniform", "fails": false, "reenters": false, "thread": "any", "requires": "nothing", "receiver": {}, "inputs": [{}]},
+    "typedLane": {"device": true, "types": [{"takes": "any"}, {"takes": "any"}], "deviceRole": "uniform", "fails": false, "reenters": false, "thread": "any", "requires": "nothing", "inputs": [{}, {}]}
+}

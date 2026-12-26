@@ -189,3 +189,49 @@ bits of each. `low()` and `high()` sign extend their nibbles to int8.
 small-format rounding on the CPU and, if present, on a device. It
 enumerates all byte encodings, checks the two NaNs independently,
 ties, signed zero, saturation and both signed nibbles.
+
+## Vectors
+
+`src/vector.ts` exports `Vector<T, N>` and `Mask<N>` via `gpu:core`.
+Both are plain, implicitly copyable values. The count is the static
+unsigned length. The public vector constructor takes a fixed array of
+that length, or one number to repeat. `get(i)` follows the same index
+check as a fixed array. No mutable view crosses the boundary.
+
+The private `Packed<T, N>` keeps a snapshot. `src/vector.mojo` uses
+an inline array of N numbers, so the alignment is that of the number.
+The native addition, subtraction and multiplication use SIMD on
+blocks whose length is a power of two. At most one partial block needs
+scalar work. The array never holds padding between elements. In
+`src/vector.mjs`, typed arrays preserve the width and wrapping of
+integers and the rounding of floats. JavaScript has no bfloat16 array,
+so that format uses Tsonic arithmetic over exactly represented numbers.
+The private numeric code chooses an array constructor on JavaScript.
+Mojo knows the element type at compile time.
+
+| Operation | Rule |
+| --- | --- |
+| `+`, `-`, `*`, `/` | Independent pairs in corresponding lanes. Division uses Tsonic scalar operations for checked integer divisors. |
+| `sum()`, `dot(other)` | Add in increasing order starting at zero. Dot first multiplies the pairs. |
+| `min()`, `max()` | Reduce starting at the first element. Empty input has the same error as reading lane zero. |
+| `less(other)`, `choose(mask, other)` | Compare pairs to obtain a byte mask. A true byte selects the receiver. `mask.get(i)` reports the choice. |
+| `cast<U>()` | Use the numeric conversion to U in each lane, including all overflow and rounding rules. |
+
+`src/vector.rules.json` describes the private storage and the scalar
+result of a cast. Only the branch for the closed destination type
+converts. Its result crosses the private native call unchanged. Inputs
+are plain, free of callbacks and retained loans. Numeric operations and
+private array copies take no state and cannot raise. Checks live in
+Tsonic. The same operations run on any thread and in a kernel.
+
+`test/kernel/vectors.ts` checks arrays and repeated values, arithmetic,
+dot, reductions, comparisons, selection, conversions, and a width that
+is not a power of two. It also transfers a vector as an element of a
+device buffer and uses a reduction from the kernel.
+
+## Kernel error cases
+
+| Program | Checks |
+| --- | --- |
+| `test/kernel/conversion.ts` | Conversion failures, checked arithmetic, excessive shifts, corresponding host errors and a clean launch after a bad one |
+| `test/kernel/slices.ts` | Slice endpoints, split bounds, inverted ranges and corresponding host errors |

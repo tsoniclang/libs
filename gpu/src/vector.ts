@@ -1,0 +1,174 @@
+type Numeric = int8 | int16 | int32 | int64 | uint8 | uint16 | uint32 | uint64 | float16 | bfloat16 | float32 | float64;
+
+declare class Packed<T extends Numeric, N extends comptime<uint32>> implements Plain, ImplicitlyCopyable {
+    constructor(values: T[N], kind: uint8);
+    lanes(): T[N];
+    plus(other: Packed<T, N>): T[N];
+    minus(other: Packed<T, N>): T[N];
+    times(other: Packed<T, N>): T[N];
+}
+
+function storage<T extends Numeric>(zero: T): uint8 {
+    if (is<int8>(zero)) return 0;
+    if (is<int16>(zero)) return 1;
+    if (is<int32>(zero)) return 2;
+    if (is<int64>(zero)) return 3;
+    if (is<uint8>(zero)) return 4;
+    if (is<uint16>(zero)) return 5;
+    if (is<uint32>(zero)) return 6;
+    if (is<uint64>(zero)) return 7;
+    if (is<float16>(zero)) return 8;
+    if (is<bfloat16>(zero)) return 9;
+    if (is<float32>(zero)) return 10;
+    return 11;
+}
+
+// Each conversion runs in Tsonic. At the call the two types are the same.
+declare function typedLane<T extends Numeric, U extends Numeric>(value: T, destination: U): U;
+
+function converted<T extends Numeric, U extends Numeric>(value: T): U {
+    const zero: U = 0;
+    if (is<int8>(zero)) return typedLane(int8(value), zero);
+    if (is<int16>(zero)) return typedLane(int16(value), zero);
+    if (is<int32>(zero)) return typedLane(int32(value), zero);
+    if (is<int64>(zero)) return typedLane(int64(value), zero);
+    if (is<uint8>(zero)) return typedLane(uint8(value), zero);
+    if (is<uint16>(zero)) return typedLane(uint16(value), zero);
+    if (is<uint32>(zero)) return typedLane(uint32(value), zero);
+    if (is<uint64>(zero)) return typedLane(uint64(value), zero);
+    if (is<float16>(zero)) return typedLane(float16(value), zero);
+    if (is<bfloat16>(zero)) return typedLane(bfloat16(value), zero);
+    if (is<float32>(zero)) return typedLane(float32(value), zero);
+    return typedLane(float64(value), zero);
+}
+
+export class Mask<N extends comptime<uint32>> implements Plain, ImplicitlyCopyable {
+    private readonly packed: Packed<uint8, N>;
+
+    constructor(values: uint8[N]) {
+        this.packed = new Packed<uint8, N>(values, storage<uint8>(0));
+    }
+
+    get(index: uint32): boolean {
+        return this.packed.lanes()[index] !== 0;
+    }
+
+    bytes(): uint8[N] {
+        return this.packed.lanes();
+    }
+}
+
+export class Vector<T extends Numeric, N extends comptime<uint32>> implements Plain, ImplicitlyCopyable {
+    private readonly packed: Packed<T, N>;
+
+    constructor(values: T[N]) {
+        this.packed = new Packed<T, N>(values, storage<T>(0));
+    }
+
+    constructor(value: T) {
+        let values = new T[N]();
+        for (let i: uint32 = 0; i < N; i += 1) values[i] = value;
+        this.packed = new Packed<T, N>(values, storage<T>(0));
+    }
+
+    count(): uint32 { return N; }
+
+    get(index: uint32): T {
+        return this.packed.lanes()[index];
+    }
+
+    static [operators.add]<U extends Numeric, M extends comptime<uint32>>(
+        left: Vector<U, M>, right: Vector<U, M>
+    ): Vector<U, M> {
+        if (storage<U>(0) !== 9) return new Vector<U, M>(left.packed.plus(right.packed));
+        let a = left.packed.lanes();
+        const b = right.packed.lanes();
+        for (let i: uint32 = 0; i < M; i += 1) a[i] += b[i];
+        return new Vector<U, M>(a);
+    }
+
+    static [operators.subtract]<U extends Numeric, M extends comptime<uint32>>(
+        left: Vector<U, M>, right: Vector<U, M>
+    ): Vector<U, M> {
+        if (storage<U>(0) !== 9) return new Vector<U, M>(left.packed.minus(right.packed));
+        let a = left.packed.lanes();
+        const b = right.packed.lanes();
+        for (let i: uint32 = 0; i < M; i += 1) a[i] -= b[i];
+        return new Vector<U, M>(a);
+    }
+
+    static [operators.multiply]<U extends Numeric, M extends comptime<uint32>>(
+        left: Vector<U, M>, right: Vector<U, M>
+    ): Vector<U, M> {
+        if (storage<U>(0) !== 9) return new Vector<U, M>(left.packed.times(right.packed));
+        let a = left.packed.lanes();
+        const b = right.packed.lanes();
+        for (let i: uint32 = 0; i < M; i += 1) a[i] *= b[i];
+        return new Vector<U, M>(a);
+    }
+
+    static [operators.divide]<U extends Numeric, M extends comptime<uint32>>(
+        left: Vector<U, M>, right: Vector<U, M>
+    ): Vector<U, M> {
+        let a = left.packed.lanes();
+        const b = right.packed.lanes();
+        for (let i: uint32 = 0; i < M; i += 1) a[i] /= b[i];
+        return new Vector<U, M>(a);
+    }
+
+    sum(): T {
+        const values = this.packed.lanes();
+        let result: T = 0;
+        for (let i: uint32 = 0; i < N; i += 1) result += values[i];
+        return result;
+    }
+
+    dot(other: Vector<T, N>): T {
+        return (this * other).sum();
+    }
+
+    min(): T {
+        const values = this.packed.lanes();
+        let result = values[0];
+        for (let i: uint32 = 1; i < N; i += 1) {
+            if (values[i] < result || values[i] !== values[i]) result = values[i];
+        }
+        return result;
+    }
+
+    max(): T {
+        const values = this.packed.lanes();
+        let result = values[0];
+        for (let i: uint32 = 1; i < N; i += 1) {
+            if (values[i] > result || values[i] !== values[i]) result = values[i];
+        }
+        return result;
+    }
+
+    less(other: Vector<T, N>): Mask<N> {
+        const a = this.packed.lanes();
+        const b = other.packed.lanes();
+        let bits = new uint8[N]();
+        for (let i: uint32 = 0; i < N; i += 1) {
+            if (a[i] < b[i]) bits[i] = 1;
+        }
+        return new Mask<N>(bits);
+    }
+
+    choose(mask: Mask<N>, other: Vector<T, N>): Vector<T, N> {
+        let a = this.packed.lanes();
+        const b = other.packed.lanes();
+        const bits = mask.bytes();
+        for (let i: uint32 = 0; i < N; i += 1) {
+            if (bits[i] === 0) a[i] = b[i];
+        }
+        return new Vector<T, N>(a);
+    }
+
+    cast<U extends Numeric>(): Vector<U, N> {
+        const values = this.packed.lanes();
+        let result = new U[N]();
+        for (let i: uint32 = 0; i < N; i += 1) result[i] = converted<T, U>(values[i]);
+        return new Vector<U, N>(result);
+    }
+}
