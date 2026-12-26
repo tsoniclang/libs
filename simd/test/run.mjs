@@ -97,10 +97,13 @@ async function run(target, name) {
         else assert.equal(result.output, "");
     }
     if (target === "mojo" && name === "lanes") {
-        const checked = join(work, target, "lanes-address");
+        const { memoryCheck } = await import(pathToFileURL(required("TSONIC_DRIVER")));
+        const check = memoryCheck("-j", "1");
+        console.log("lanes memory check", check.name);
+        const checked = join(work, target, "lanes-" + check.name);
         mkdirSync(checked);
         cpSync(src, join(checked, "src"), { recursive: true });
-        const ran = await mojo(checked, ["-O1", "-j", "1", "--sanitize", "address"]);
+        const ran = await mojo(checked, check);
         assert(ran.ok && ran.code === 0, ran.output + ran.errors);
         assert.equal(ran.output + ran.errors, "");
     }

@@ -10,7 +10,7 @@ const root = resolve(import.meta.dirname, "../..", library);
 const pkg = JSON.parse(readFileSync(join(root, "package.json"), "utf8"));
 const tests = join(root, "test");
 const driver = process.env.TSONIC_DRIVER;
-const native = driver && (await import(pathToFileURL(resolve(driver)))).runClient;
+const native = driver && await import(pathToFileURL(resolve(driver)));
 mkdirSync(join(root, ".temp"), { recursive: true });
 const work = mkdtempSync(join(root, ".temp/client-"));
 const refusals = library === "memory" ? {
@@ -44,15 +44,14 @@ function sources(group) {
     return readdirSync(join(tests, group)).filter(s => s.endsWith(".ts")).sort().map(name => name.slice(0, -3));
 }
 
-async function run(group, name, expected, sanitize = false) {
-    const cwd = join(work, sanitize ? "address" : group, name);
+async function run(group, name, expected, check) {
+    const cwd = join(work, check?.name ?? group, name);
     const src = join(cwd, "src");
     const file = join(tests, group, name + ".ts");
     mkdirSync(src, { recursive: true });
     copyFileSync(file, join(src, "main.ts"));
     if (readFileSync(file, "utf8").includes('"./arena"')) copyFileSync(join(tests, "arena.ts"), join(src, "arena.ts"));
-    const options = sanitize ? ["-O1", "--sanitize", "address"] : ["-O3"];
-    const result = native ? await native(cwd, root, options) : javascript(cwd);
+    const result = native ? await native.runClient(cwd, root, check ?? ["-O3"]) : javascript(cwd);
     const text = result.output + result.errors;
     if (expected) {
         assert.equal(result.ok, false, text);
@@ -63,7 +62,7 @@ async function run(group, name, expected, sanitize = false) {
         assert.ok(result.ok && result.code === 0, text);
         assert.equal(text, "");
     }
-    console.log("PASS", native ? (sanitize ? "asan" : "mojo") : "js", name);
+    console.log("PASS", native ? check?.name ?? "mojo" : "js", name);
 }
 
 if (library === "pointers" && !native) {
@@ -74,7 +73,7 @@ if (library === "pointers" && !native) {
     assert.ok(clients.length);
     for (const name of clients) {
         await run("cases", name);
-        if (native) await run("cases", name, null, true);
+        if (native) await run("cases", name, null, native.memoryCheck());
     }
     for (const name of Object.keys(refusals)) await run("refused", name, refusals[name]);
 }

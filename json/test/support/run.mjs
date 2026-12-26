@@ -11,8 +11,10 @@ const filters = process.argv.slice(2);
 mkdirSync(join(root, ".temp"), { recursive: true });
 const dir = mkdtempSync(join(root, ".temp/json-probes-"));
 const driver = process.env.TSONIC_DRIVER;
-const runClient = driver ? (await import(pathToFileURL(resolve(driver)))).runClient : runJavaScript;
-const builds = driver ? [["mojo", []], ["address", ["-O1", "--sanitize", "address"]]] : [["js", []]];
+const native = driver && await import(pathToFileURL(resolve(driver)));
+const runClient = native ? native.runClient : runJavaScript;
+const memory = native && native.memoryCheck();
+const builds = native ? [["mojo", []], [memory.name, memory]] : [["js", []]];
 
 function runJavaScript(cwd) {
     mkdirSync(join(cwd, "node_modules/@tsonic"), { recursive: true });
