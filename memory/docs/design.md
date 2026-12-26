@@ -30,5 +30,9 @@ in temporary applications and runs the programs under `test/cases`.
 Programs in `test/refused` must give the stated diagnostics. Use both
 the optimized native build and address checks. The comparison under
 `test/cost` fills unfilled storage and checks the same total on each
-target against a direct loop. Its runner also accepts the arena
-comparison from the pointers package.
+target against a direct loop. Compare the same 4,096-element list of
+uint32 values twice, once using unfilled space and once after a resize
+filled with zeroes. On JavaScript the handwritten controls are an array
+with empty slots and an array filled with zeroes. Time initialization
+along with the same user writes and checksum in each case. The runner
+also accepts the arena comparison from the pointers package.
