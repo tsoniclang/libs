@@ -1,6 +1,6 @@
 # Processor and device vectors
 
-[Part 29](https://github.com/tsoniclang/tsonic/blob/main/spec/current/lld/29-simd.md)
+[Part 29](https://github.com/tsoniclang/tsonic/blob/main/spec/current/lld/target-access/29-simd.md)
 defines the shared vector contract. The ordinary package `@tsonic/simd`
 exports `Vector`, `Mask` and the nine whole-number functions of part 29. The `gpu:core` re-export resolves to these
 same identities. Both packages import `numeric_type` from
