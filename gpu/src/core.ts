@@ -4,13 +4,16 @@ import {
     NativeQueue, Limits, allQueues, deviceLimits, done, empty, firstQueue, newQueue, room, supports, upload, writeTo
 } from "./memory";
 import { each, eachPlane, eachSpace, run } from "./native";
+import { Mark, Steps, mark, after, record, replay } from "./schedule";
 import type { Grid } from "./shape";
 import { Staging, staging } from "./transfer";
 
 export { Buffer, Room } from "./buffer";
 export { At, Cells, Wave } from "./device";
 export { Limits } from "./memory";
+export { Mark, Steps } from "./schedule";
 export { Staging } from "./transfer";
+export { Float8, Int4x2 } from "./small";
 export { Grid, Triple, line, plane, space } from "./shape";
 
 export type Queue = Gpu;
@@ -46,6 +49,22 @@ export class Gpu implements ImplicitlyCopyable {
 
     done(): Task<void> {
         return done(this.native);
+    }
+
+    mark(): Mark {
+        return mark(this.native);
+    }
+
+    after(point: Mark): void {
+        after(this.native, point);
+    }
+
+    record(commands: (queue: Queue) => void): Steps {
+        return record(this.native, () => commands(this));
+    }
+
+    replay(steps: Steps): void {
+        replay(this.native, steps);
     }
 
     buffer<T extends Plain>(values: Slice<T>): Buffer<T> {

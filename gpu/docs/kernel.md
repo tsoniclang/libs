@@ -151,3 +151,41 @@ thread. Wave operations allocate no shared storage.
 wave boundary, a final partial wave, alternating participants, votes,
 lane exchanges, an inactive source, a custom combine, and all group
 operations. A bad lane does not skip a later barrier.
+
+## Scalar math
+
+The public `gpu:math` overloads in `src/math.ts` preserve the input
+format. Single and double precision have separate native functions. For
+both 16-bit formats a Tsonic wrapper widens to float32, calls the single
+precision operation and rounds the answer back to the input format.
+
+| Operations | Native body |
+| --- | --- |
+| `sqrt`, `rsqrt`, `exp`, `exp2`, `log`, `log2`, `log10`, `sin`, `cos`, `tanh`, `pow` | `src/math.mojo` calls `std.math`. `src/math.mjs` calls JavaScript Math with reciprocal square root and base-two exponential expressed using square root and power. |
+| `floor`, `ceil`, `trunc`, `fma` | The same. Mojo has fused multiply-add. JavaScript computes the product and the sum with the ordinary number operations. |
+| `abs`, `min`, `max` | Ordinary numeric operations of Tsonic, also for the eight integer types. The signed minimum wraps under negation. A NaN input propagates. Equal inputs to min and max give the first. |
+
+The private declarations and `src/math.rules.json` pair every operation
+with the format of the result. The JavaScript single precision functions
+round with Math.fround. There are no heap values, hidden failures or
+retained inputs. Each operation is callable on any thread and uniform
+for the same arguments. Domain errors such as a negative square root
+produce a floating-point result, including NaN. Last digits may vary by
+device. The ordinary feature checks apply to each type.
+
+## Packed numbers
+
+`src/small.ts` exports the two one-byte formats through `gpu:core`.
+The constructor takes the raw bits. These plain values carry neither
+cleanup nor state beyond the byte. They have conversions only.
+
+`Float8.from(float32)` uses E4M3FN with bias 7, nearest ties to even,
+minimum subnormal 2⁻⁹, signed zero, saturation at ±448 including
+infinities and a NaN at magnitude 127. `value()` returns float32.
+`Int4x2.from(low, high)` takes two int8 values, keeping the low four
+bits of each. `low()` and `high()` sign extend their nibbles to int8.
+
+`test/kernel/numbers.ts` compares exact powers, elementary values and
+small-format rounding on the CPU and, if present, on a device. It
+enumerates all byte encodings, checks the two NaNs independently,
+ties, signed zero, saturation and both signed nibbles.
