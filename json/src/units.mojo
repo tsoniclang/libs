@@ -1,4 +1,9 @@
 @inline(.always)
+def unitCount(text: String) -> UInt32:
+    return UInt32(len(text.as_bytes()))
+
+
+@inline(.always)
 def unit(text: String, offset: UInt32) -> UInt32:
     var data = text.as_bytes()
     if Int(offset) == len(data):

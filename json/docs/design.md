@@ -120,6 +120,24 @@ with numeric columns for kind, payload, parent, label, UTF-16 position,
 size and end. Use a row number for each value. There is no object per
 row and no separate stack of paths. The parallel lists grow by row count,
 so the number of columns places no additional limit on the input.
+At the start reserve each numeric column once. Estimate one token per ten
+native text units, plus two slots for the sentinel and root. Cap the hint
+at 1,024 rows (28 KiB across the seven uint32 columns). This bounds the
+space reserved for a long string with no structure. Denser documents
+grow normally. The private `unitCount` function reads the native length
+without scanning the source.
+
+The reader validates every token and stores rows before calling constructors.
+A general reader that builds and traverses rows does more work than
+a typed reader such as serde decoding directly into a struct. Compare
+the same inputs and checks, allowing for this extra work.
+
+The scanner owns one source string. Lend it to the native reads. Store
+the first plain run directly, without concatenating an empty prefix.
+Document.key and Document.text lend the stored string from the document.
+The caller takes its own value when the result outlives the document.
+For plain ASCII output append the opening quote, value and closing quote
+directly to the writer. Use the shared escaping rules for other strings.
 When converting a record or class, first compare the expected name at
 the next child. On a mismatch search the object in the usual way. An
 omitted nullable field does not consume the next child.
@@ -142,7 +160,7 @@ string can outlive the call. `plainEnd(text, from)` advances over ASCII
 other than controls below 32, a quote or a backslash. It stops at the
 first other unit or the end, so both cursor counts increase by the same
 amount. The writer uses the same operation to check ordinary ASCII
-strings. All three operations use scalar boundaries of the
+strings. The three operations that take offsets use scalar boundaries of the
 same immutable string, run on any thread, have no callbacks and cannot
 fail under those conditions. None of these operations parses a value. The
 native reads make parsing a runtime operation. Type-directed generation

@@ -1,4 +1,5 @@
 {
+    "unitCount": {"fails": false, "reenters": false, "thread": "any", "requires": "nothing", "inputs": [{"escapes": "no"}]},
     "unit": {"fails": false, "reenters": false, "thread": "any", "requires": {"text": "The offset is a scalar boundary of this text in platform units, including its end."}, "inputs": [{"escapes": "no"}, {}]},
     "plainEnd": {"fails": false, "reenters": false, "thread": "any", "requires": {"text": "The offset is a scalar boundary of this text in platform units, including its end."}, "inputs": [{"escapes": "no"}, {}]},
     "part": {"fails": false, "reenters": false, "thread": "any", "requires": {"text": "The two offsets are ordered scalar boundaries of this text in platform units."}, "inputs": [{"escapes": "no"}, {}, {}]}
