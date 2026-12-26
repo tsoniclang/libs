@@ -6,6 +6,7 @@ fn main() {
     unsafe {
         assert!(listMemory::<u8>(0, 1).unwrap().is_empty());
         assert!(arrayMemory::<u32, 0>(0, 0).is_empty());
+        assert_eq!(listMemory::<()>(17, 0).unwrap().len(), 17);
         let mut list = listMemory::<Pair>(2, 0).unwrap();
         list[0] = Pair(1, [2, 3]);
         list[1] = Pair(4, [5, 6]);

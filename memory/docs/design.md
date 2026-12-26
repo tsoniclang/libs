@@ -20,9 +20,11 @@ number. The empty `src/__init__.mojo` marks a package.
 Each adapter makes fresh storage with no callback, shared variable or
 retained input. Either may run on any thread. The dynamic form checks
 the element count against the representable native byte size and can
-fail. The fixed form needs no dynamic size calculation. The Rust provider in src/index.rs reserves the complete list with
-try_reserve_exact before initializing any element. Reservation failure
-is catchable. Fixed arrays have a static extent, and allocation failure
+fail. The fixed form needs no dynamic size calculation. The Rust provider in src/index.rs checks the complete
+array layout. It uses the global allocator's alloc_zeroed and transfers
+the block to Vec with the original length and capacity. This lets the
+system provide lazy zero pages. Empty lists and zero-sized elements
+require no allocation. Layout and allocation failures are catchable. Fixed arrays have a static extent, and allocation failure
 terminates the program. The binding proves that the closed Plain type
 allows zero bits and has no release obligation. Rust initializes the
 storage before publishing its length. The caller must still fill every
