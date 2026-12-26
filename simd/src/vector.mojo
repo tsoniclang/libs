@@ -1,4 +1,5 @@
 from std.math import fma
+from std.sys.intrinsics import masked_load
 from std.memory import unsafe_memcpy
 from tsonic_runtime.number import numeric_type
 
@@ -32,7 +33,10 @@ def loaded[T: TrivialRegisterPassable, N: Int](
 ) -> Array[T, N]:
     comptime S = Scalar[numeric_type[T]()]
     var result = Array[T, N](fill=rebind[T](S(0)))
-    comptime if N > 0:
+    comptime if N == _width(N):
+        var vector = values.unsafe_ptr().unsafe_bitcast[S]().unsafe_load[width=N](Int(start))
+        Pointer(to=result).unsafe_bitcast[S]().unsafe_store[width=N](0, vector)
+    elif N > 0:
         unsafe_memcpy(dest=Pointer(to=result).unsafe_bitcast[T](), src=values.unsafe_ptr().unsafe_offset(Int(start)), count=N)
     return result^
 
@@ -51,6 +55,19 @@ struct Packed[T: TrivialRegisterPassable, N: Int](ImplicitlyCopyable):
 
     def lanes(self) -> Array[Self.T, Self.N]:
         return self._data.copy()
+
+    @inline(.always)
+    def ordered(self) -> Self.T:
+        comptime S = Scalar[numeric_type[Self.T]()]
+        var total = S(0)
+        var data = Pointer(to=self._data).unsafe_bitcast[S]()
+        comptime if Self.N <= 16:
+            comptime for i in range(Self.N):
+                total += data[unsafe_offset=i]
+        else:
+            for i in range(Self.N):
+                total += data[unsafe_offset=i]
+        return rebind[Self.T](total)
 
     @inline(.always)
     def store(self, values: MutSpan[Self.T, _], start: UInt32):
@@ -149,12 +166,53 @@ def reordered[T: TrivialRegisterPassable, N: Int](
 ) -> Array[T, N]:
     var result = values.copy()
     var source = Pointer(to=values).unsafe_bitcast[T]()
-    comptime if N <= 16:
+    comptime if N == _width(N):
+        comptime S = Scalar[numeric_type[T]()]
+        var data = source.unsafe_bitcast[S]().unsafe_load[width=N](0)
+        var shuffled = data
+        comptime for i in range(N):
+            shuffled[i] = data[Int(positions[i])]
+        Pointer(to=result).unsafe_bitcast[S]().unsafe_store[width=N](0, shuffled)
+    elif N <= 16:
         comptime for i in range(N):
             result[i] = source[unsafe_offset=Int(positions[i])]
     else:
         for i in range(N):
             result[i] = source[unsafe_offset=Int(positions[i])]
+    return result^
+
+
+@inline(.always)
+def within[N: Int](positions: Array[UInt32, N], count: UInt32) -> Bool:
+    comptime W = _width(N)
+    var data = Pointer(to=positions).unsafe_bitcast[UInt32]()
+    for i in range(0, N - W + 1, W):
+        if data.unsafe_load[width=W](i).reduce_max() >= count:
+            return False
+    for i in range(N - N % W, N):
+        if data[unsafe_offset=i] >= count:
+            return False
+    return True
+
+
+@inline(.always)
+def masked[T: TrivialRegisterPassable, N: Int](
+    source: Span[T, _], start: UInt32, bits: Array[UInt8, N], fallback: Array[T, N]
+) -> Array[T, N]:
+    comptime S = Scalar[numeric_type[T]()]
+    comptime W = _width(N)
+    var result = fallback.copy()
+    var mask = Pointer(to=bits).unsafe_bitcast[UInt8]()
+    var dest = Pointer(to=result).unsafe_bitcast[S]()
+    for i in range(0, N - W + 1, W):
+        var take = mask.unsafe_load[width=W](i).ne(0)
+        if take.reduce_or():
+            var data = source.unsafe_ptr().unsafe_bitcast[S]().unsafe_offset(Int(start) + i)
+            var value = masked_load(data, take, dest.unsafe_load[width=W](i))
+            dest.unsafe_store[width=W](i, value)
+    for i in range(N - N % W, N):
+        if mask[unsafe_offset=i]:
+            result[i] = source.unsafe_get(Int(start) + i)
     return result^
 
 

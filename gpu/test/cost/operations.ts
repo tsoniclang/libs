@@ -101,7 +101,7 @@ export async function main(): Task<void> {
     const input = gpu.empty<uint32>(n * n);
     gpu.each(input.count, at => at.set(input, 1023 - at.index % 1024));
     await gpu.done();
-    for (let i = 0; i < 6; i += 1) {
+    for (let i = 0; i < 16; i += 1) {
         await matrices(gpu, n);
         await folds(gpu, input);
         await ordered(gpu, input);

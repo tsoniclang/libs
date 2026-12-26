@@ -14,6 +14,19 @@ export function loaded(values, start, count, kind) {
     return result;
 }
 
+export function within(positions, count) {
+    return positions.every(index => index < count);
+}
+
+export function masked(values, start, bits, fallback) {
+    const bytes = values instanceof Uint8Array;
+    const data = bytes ? values : values.data;
+    const offset = bytes ? start : values.start + start;
+    const result = fallback.slice();
+    for (let i = 0; i < bits.length; i++) if (bits[i] !== 0) result[i] = data[offset + i];
+    return result;
+}
+
 export function reordered(values, positions) {
     return values.map((_, i) => values[positions[i]]);
 }
@@ -41,6 +54,11 @@ export class Packed {
     }
     static lane(self, index) { return self.data[index]; }
     static lanes(self) { return self.data.slice(); }
+    static ordered(self) {
+        const sum = new self.data.constructor(1);
+        for (const lane of self.data) sum[0] += lane;
+        return sum[0];
+    }
     static plus(self, other) { return self.data.map((x, i) => x + other.data[i]); }
     static minus(self, other) { return self.data.map((x, i) => x - other.data[i]); }
     static times(self, other) {

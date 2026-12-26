@@ -98,7 +98,7 @@ export function main(): void {
         y.add(0.5);
         inputs.add(int16(int32(i % 10001) - 5000));
     }
-    for (let run = 0; run < 6; run += 1) {
+    for (let run = 0; run < 16; run += 1) {
         const first = run % 2 === 0;
         sample(x, y, true, first);
         sample(x, y, true, !first);

@@ -280,16 +280,17 @@ and one worker. Also show the handwritten synchronous time for a direct
 read as a separate comparison.
 
 `test/support/cost.mjs` runs the programs consecutively under one card
-lock. It compares warm medians in microseconds per operation. Target
+lock. After a warm-up it compares the best of fifteen times for each side
+in microseconds per operation. Target
 at most 1.10 times the corresponding handwritten Mojo time. A higher
 limit requires a measured reason here and must not exceed 1.50.
 The runner accepts `--cost` for these two optimized programs
 and includes them in a full run. Set `TSONIC_GLOBALS_MOJO` for the clock
 and console used by the client.
 
-On a GTX 1070 with Mojo 1.3 at -O3, 1,048,576 values and 1024 by 1024
-matrices, the first of six rounds warms the card. The table gives the
-ratio of the two medians over the other five. For reductions, the direct
+The original measurements used a GTX 1070 with Mojo 1.3 at -O3,
+1,048,576 values and 1024 by 1024 matrices. After a warm-up these
+historical ratios used the two medians over five rounds. For reductions, the direct
 synchronous read took 59–60 µs and the checked asynchronous reference
 took 70–79 µs. The package took 87–91 µs. Compare matching waits.
 

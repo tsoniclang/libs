@@ -41,6 +41,22 @@ function masks(): void {
     if (failed !== 2 || xs[2] !== -1) throw new Error("masked bounds");
 }
 
+function partialBlock(): void {
+    let input = new int16[3]();
+    input[1] = 7;
+    input[2] = 11;
+    const tail = new Mask<8>([0, 2, 255, 0, 0, 0, 0, 0]);
+    const fallback = new Vector<int16, 8>(-1);
+    const value = Vector.maskedLoad<int16, 8>(input, 0, tail, fallback);
+    if (value.sum() !== 12 || value.get(2) !== 11 || value.get(3) !== -1) throw new Error("tail");
+    const single = Vector.maskedLoad<int16, 1>(input, 2, new Mask<1>([1]), new Vector<int16, 1>(0));
+    if (single.shuffle([0]).sum() !== 11) throw new Error("one lane");
+    const zero = Vector.maskedLoad<int16, 0>(input, 4294967295, new Mask<0>([]), new Vector<int16, 0>(0));
+    if (zero.shuffle([]).sum() !== 0) throw new Error("no lanes");
+    const empty = new Mask<8>([0, 0, 0, 0, 0, 0, 0, 0]);
+    if (Vector.maskedLoad<int16, 8>(input, 4294967295, empty, fallback).sum() !== -8) throw new Error("mask");
+}
+
 function permutations(): void {
     const a = new Vector<int32, 3>([1, 2, 3]);
     let lanes = a.lanes();
@@ -64,7 +80,11 @@ function permutations(): void {
     try { Vector.gather<int32, 3>(data, invalid); } catch (error) { failed += 1; }
     try { a.shuffle([3, 0, 0]); } catch (error) { failed += 1; }
     try { a.shuffle(b, [0, 1, 6]); } catch (error) { failed += 1; }
-    if (failed !== 4 || data[0] !== 1 || data[1] !== 2 || data[2] !== 2) throw new Error("invalid index");
+    try { a.shuffle([0, 1, 4294967295]); } catch (error) {
+        if (error.message !== "The position exceeds the slice") throw move(error);
+        failed += 1;
+    }
+    if (failed !== 5 || data[0] !== 1 || data[1] !== 2 || data[2] !== 2) throw new Error("invalid index");
 }
 
 export function main(): void {
@@ -86,5 +106,6 @@ export function main(): void {
     try { shiftLeft<int8, 2>(negative, 8); } catch (error) { failed = true; }
     if (!failed) throw new Error("excessive shift");
     masks();
+    partialBlock();
     permutations();
 }

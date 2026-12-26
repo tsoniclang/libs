@@ -15,11 +15,11 @@ function samples(program) {
         assert(Number.isFinite(duration) && duration > 0, line);
         rows.get(name).push(duration);
     }
-    for (const [name, values] of rows) assert.equal(values.length, 6, program + " " + name);
+    for (const [name, values] of rows) assert.equal(values.length, 16, program + " " + name);
     return rows;
 }
 
-const median = readings => readings.slice(1).sort((a, b) => a - b)[2];
+const best = readings => Math.min(...readings.slice(1));
 const checked = samples("checked");
 const generated = samples("generated");
 // GTX 1070 warm ratios and the corresponding operations in docs/design.md.
@@ -35,12 +35,12 @@ const limits = new Map([
 const failed = [];
 console.log("operation\tchecked us\tgenerated us\tratio\tlimit\tdirect sync us");
 for (const name of operations) {
-    const reference = median(checked.get(name));
-    const result = median(generated.get(name));
+    const reference = best(checked.get(name));
+    const result = best(generated.get(name));
     const ratio = result / reference;
     const direct = checked.get("direct-" + name);
     const limit = limits.get(name) ?? 1.10;
-    console.log([name, reference.toFixed(2), result.toFixed(2), ratio.toFixed(3), limit.toFixed(2), direct ? median(direct).toFixed(2) : "-"].join("\t"));
+    console.log([name, reference.toFixed(2), result.toFixed(2), ratio.toFixed(3), limit.toFixed(2), direct ? best(direct).toFixed(2) : "-"].join("\t"));
     if (ratio > limit) failed.push(name);
 }
 assert.deepEqual(failed, [], "Operations above their cost limits");

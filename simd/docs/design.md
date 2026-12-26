@@ -38,7 +38,11 @@ and the Tsonic scalar operations perform each rounding. For multiply-add,
 Mojo may fuse the two operations. JavaScript first rounds at the lane
 width for multiplication, then again for addition.
 
-The shared source owns integer division, conversions and reductions.
+The shared source owns integer division, conversions and the order of
+the reductions. `Packed.ordered` accumulates a short vector in lane
+order in registers on Mojo. Larger vectors use the same left fold.
+JavaScript rounds after every addition with one element of the typed
+array. The bfloat16 fold remains in the shared source.
 Each conversion follows a closed branch for the destination type, then
 `typedLane` returns the converted scalar unchanged. Dot multiplies the
 lanes before adding in increasing order, starting at zero. Min and max
@@ -70,6 +74,11 @@ never escapes or crosses a thread boundary. These four host operations
 take no device position. Kernel programs use buffers of vectors.
 
 Before a gather or scatter check every index against the slice count.
+The private `within` uses a block maximum where possible. The empty
+list of positions fits any count. Use the same test for a permutation.
+The checked `maskedLoad` calls `masked` only after validation. Mojo
+uses the mask to load each block with its fallback and skips blocks
+without active lanes before forming an address.
 Before a masked load or store check only the active offsets. An inactive
 lane takes its fallback or leaves the destination unchanged. The At forms
 acknowledge the caller's obligation to prove all active positions in range
@@ -84,7 +93,9 @@ scatter indices observe the last write in lane order.
 
 `test/values.ts` checks all twelve kinds, widths across native blocks,
 slice offsets and boundaries, an unchanged output after a failed store,
-wraparound, both mask directions, casts and order of reduction.
+wraparound, both mask directions, casts and order of reduction. Run
+`test/lanes.ts` with the address sanitizer on Mojo as well to check
+masked loads at the end of an allocation.
 `test/lanes.ts` checks bit operations, shifts, both saturation directions,
 permutations, masks, repeated positions, failed writes and active offsets.
 `test/access.ts` checks acknowledgement at all six calls.
@@ -100,7 +111,11 @@ The checked loop also tests the range for each vector. The unchecked loop
 advances from zero to the end in exact multiples of the vector length.
 Each timed dot contributes to a sum that the program checks. Every timed
 multiply-add updates the previous destination. Check all elements at the end.
-Both checked and unchecked pairs warm up before timing. Compare
-results first, then compare medians against the 1.10 limit in part 29.
+Warm up once, then compare the best of fifteen times on each side.
+Check every result before comparing times. Part 29 sets the 1.10 goal
+for Mojo. On JavaScript the times are informative. Node has no native
+vector instructions for this API, so the implementation takes snapshots
+and uses scalar operations for portability. Keep the same checks of the
+results on both targets.
 The kernel program of the GPU package tests both import paths and uses
 a vector as a buffer element.

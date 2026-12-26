@@ -42,6 +42,8 @@ function edges(): void {
     if (high.multiplyAdd(high, high).get(0) !== -2147483648) throw new Error("integer wrap");
     const order = new Vector<float32, 4>([16777216, 1, -16777216, 1]);
     if (order.sum() !== 1 || order.dot(new Vector<float32, 4>(1)) !== 1) throw new Error("order");
+    const ordered = new Vector<float32, 8>([16777216, 1, -16777216, 1, 16777216, 1, -16777216, 1]);
+    if (ordered.sum() !== 1 || ordered.dot(new Vector<float32, 8>(1)) !== 1) throw new Error("lane order");
     let many = new int32[35]();
     for (let i: uint32 = 0; i < 35; i += 1) many[i] = int32(i);
     const a = Vector.load<int32, 33>(many, 1);

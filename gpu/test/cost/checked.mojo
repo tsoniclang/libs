@@ -381,7 +381,7 @@ def measurements(mut loop: Loop) raises:
     note.enqueue_fill(0)
     ctx.enqueue_function[prepare](data, UInt32(count), grid_dim=count // 1024, block_dim=1024)
     ctx.synchronize()
-    for _ in range(6):
+    for _ in range(16):
         matrices(ctx, n, note)
         fold[0, False](ctx, data, note, loop, "reduce")
         fold[0, False](ctx, data, note, loop, "sum")

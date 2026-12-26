@@ -4,6 +4,7 @@ declare class Packed<T extends Numeric, N extends comptime<uint32>> implements P
     constructor(values: T[N], kind: uint8);
     lane(index: uint32): T;
     lanes(): T[N];
+    ordered(): T;
     plus(other: Packed<T, N>): T[N];
     minus(other: Packed<T, N>): T[N];
     times(other: Packed<T, N>): T[N];
@@ -17,7 +18,6 @@ declare class Packed<T extends Numeric, N extends comptime<uint32>> implements P
 declare function loaded<T extends Numeric, N extends comptime<uint32>>(
     values: Slice<T>, start: uint32, count: uint32, kind: uint8
 ): T[N];
-
 declare function gathered<T extends Numeric, N extends comptime<uint32>>(
     values: Slice<T>, positions: uint32[N], kind: uint8
 ): T[N];
@@ -27,15 +27,21 @@ function range(total: uint32, start: uint32, count: uint32): void {
     if (start > total || count > total - start) throw new Error("The vector exceeds the slice");
 }
 
-function indices(total: uint32, lanes: Slice<uint32>): void {
-    for (const index of lanes) if (index >= total) throw new Error("The position exceeds the slice");
+function indices<N extends comptime<uint32>>(sliceLength: uint32, elementPositions: uint32[N]): void {
+    if (!within<N>(elementPositions, sliceLength)) throw new Error("The position exceeds the slice");
 }
 
 function activeRange(total: uint32, start: uint32, bits: Slice<uint8>): void {
+    if (start <= total && bits.count <= total - start) return;
     for (let i: uint32 = 0; i < bits.count; i += 1) {
         if (bits[i] !== 0 && (start > total || i >= total - start)) throw new Error("The mask exceeds the slice");
     }
 }
+
+declare function within<N extends comptime<uint32>>(positions: uint32[N], count: uint32): boolean;
+declare function masked<T extends Numeric, N extends comptime<uint32>>(
+    source: Slice<T>, start: uint32, bits: uint8[N], fallback: T[N]
+): T[N];
 
 export function storage<T extends Numeric>(zero: T): uint8 {
     if (is<int8>(zero)) return 0;
@@ -133,7 +139,7 @@ export class Vector<T extends Numeric, N extends comptime<uint32>> implements Pl
     static gather<U extends Numeric, M extends comptime<uint32>>(
         source: Slice<U>, positions: Vector<uint32, M>
     ): Vector<U, M> {
-        indices(source.count, positions.lanes());
+        indices<M>(source.count, positions.lanes());
         return unsafe(() => Vector.gatherAt<U, M>(source, positions));
     }
 
@@ -145,7 +151,7 @@ export class Vector<T extends Numeric, N extends comptime<uint32>> implements Pl
     }
 
     scatter(destination: mut<Slice<T>>, positions: Vector<uint32, N>): void {
-        indices(destination.count, positions.lanes());
+        indices<N>(destination.count, positions.lanes());
         unsafe(() => this.scatterAt(destination, positions));
     }
 
@@ -158,8 +164,10 @@ export class Vector<T extends Numeric, N extends comptime<uint32>> implements Pl
     static maskedLoad<U extends Numeric, M extends comptime<uint32>>(
         source: Slice<U>, start: uint32, mask: Mask<M>, fallback: Vector<U, M>
     ): Vector<U, M> {
-        activeRange(source.count, start, mask.bytes());
-        return unsafe(() => Vector.maskedLoadAt<U, M>(source, start, mask, fallback));
+        const bits = mask.bytes();
+        activeRange(source.count, start, bits);
+        const values = unsafe(() => masked<U, M>(source, start, bits, fallback.lanes()));
+        return new Vector<U, M>(values);
     }
 
     static maskedLoadAt<U extends Numeric, M extends comptime<uint32>>(
@@ -187,7 +195,7 @@ export class Vector<T extends Numeric, N extends comptime<uint32>> implements Pl
     }
 
     shuffle(positions: uint32[N]): Vector<T, N> {
-        indices(N, positions);
+        indices<N>(N, positions);
         return new Vector<T, N>(unsafe(() => reordered<T, N>(this.lanes(), positions)));
     }
 
@@ -258,6 +266,7 @@ export class Vector<T extends Numeric, N extends comptime<uint32>> implements Pl
     }
 
     sum(): T {
+        if (storage<T>(0) !== 9) return this.packed.ordered();
         const values = this.packed.lanes();
         let result: T = 0;
         for (let i: uint32 = 0; i < N; i += 1) result += values[i];

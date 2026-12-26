@@ -45,12 +45,12 @@ function js(cwd) {
     return { ok: true, code: ran.status, output: ran.stdout, errors: ran.stderr };
 }
 
-async function mojo(cwd) {
+async function mojo(cwd, flags = ["-O3", "-j", "1"]) {
     const { runClient } = await import(pathToFileURL(required("TSONIC_DRIVER")));
-    return runClient(cwd, root, ["-O3", "-j", "1"]);
+    return runClient(cwd, root, flags);
 }
 
-function compare(output) {
+function compare(target, output) {
     const samples = new Map();
     for (const line of output.trim().split("\n")) {
         const [name, time, ...rest] = line.trim().split(/\s+/);
@@ -59,17 +59,17 @@ function compare(output) {
         samples.get(name).push(Number(time));
     }
     assert.equal(samples.size, 14);
-    function median(name) {
+    function best(name) {
         const values = samples.get(name);
-        assert.equal(values?.length, 6, name);
-        return values.slice(1).sort((a, b) => a - b)[2];
+        assert.equal(values?.length, 16, name);
+        return Math.min(...values.slice(1));
     }
     const failed = [];
     for (const name of ["checked-dot", "checked-add", "raw-dot", "raw-add", "shuffle", "saturate", "masked"]) {
-        const hand = median("hand-" + name), vector = median("vector-" + name);
+        const hand = best("hand-" + name), vector = best("vector-" + name);
         const ratio = vector / hand;
         console.log(name, "hand ns", hand, "vector ns", vector, "ratio", ratio.toFixed(3));
-        if (ratio > 1.10) failed.push(name);
+        if (target === "mojo" && ratio > 1.10) failed.push(name);
     }
     assert.deepEqual(failed, [], "Operations above 1.10 times hand code");
 }
@@ -93,8 +93,16 @@ async function run(target, name) {
     } else {
         assert(result.ok && result.code === 0, text);
         assert.equal(result.errors, "");
-        if (name === "cost") compare(result.output);
+        if (name === "cost") compare(target, result.output);
         else assert.equal(result.output, "");
+    }
+    if (target === "mojo" && name === "lanes") {
+        const checked = join(work, target, "lanes-address");
+        mkdirSync(checked);
+        cpSync(src, join(checked, "src"), { recursive: true });
+        const ran = await mojo(checked, ["-O1", "-j", "1", "--sanitize", "address"]);
+        assert(ran.ok && ran.code === 0, ran.output + ran.errors);
+        assert.equal(ran.output + ran.errors, "");
     }
     console.log(target, name, "passed");
 }

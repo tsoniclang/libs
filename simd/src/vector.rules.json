@@ -1,6 +1,9 @@
 {
     "Packed": {"category": "value", "device": true, "types": [{"takes": "any"}]},
     "Packed.constructor": {"device": true, "deviceRole": "uniform", "fails": false, "reenters": false, "thread": "any", "requires": "nothing", "inputs": [{"escapes": "no"}, {}]},
+    "Packed.ordered": {"device": true, "deviceRole": "uniform", "fails": false, "reenters": false, "thread": "any", "requires": "nothing", "receiver": {}, "inputs": []},
+    "within": {"device": true, "deviceRole": "uniform", "fails": false, "reenters": false, "thread": "any", "requires": "nothing", "inputs": [{"escapes": "no"}, {}]},
+    "masked": {"types": [{"takes": "any"}], "fails": false, "reenters": false, "thread": "any", "requires": {"text": "Each active position must be within the source slice."}, "inputs": [{"escapes": "no"}, {}, {"escapes": "no"}, {"escapes": "no"}]},
     "Packed.lane": {"device": true, "deviceRole": "uniform", "fails": false, "reenters": false, "thread": "any", "requires": {"text": "The index must be less than the lane count."}, "receiver": {}, "inputs": [{}]},
     "Packed.lanes": {"device": true, "deviceRole": "uniform", "fails": false, "reenters": false, "thread": "any", "requires": "nothing", "receiver": {}, "inputs": []},
     "Packed.plus": {"device": true, "deviceRole": "uniform", "fails": false, "reenters": false, "thread": "any", "requires": "nothing", "receiver": {}, "inputs": [{}]},
