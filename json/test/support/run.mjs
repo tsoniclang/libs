@@ -1,7 +1,6 @@
 import { mkdtempSync, mkdirSync, readdirSync, writeFileSync, readFileSync, copyFileSync, rmSync, symlinkSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
-import { tmpdir } from "node:os";
 import { spawnSync } from "node:child_process";
 import assert from "node:assert/strict";
 import { checkStructure } from "./structure.mjs";
@@ -9,7 +8,8 @@ const root = resolve(import.meta.dirname, "../..");
 checkStructure(root);
 const cli = process.env.TSONIC_JS;
 const filters = process.argv.slice(2);
-const dir = mkdtempSync(join(tmpdir(), "json-probes-"));
+mkdirSync(join(root, ".temp"), { recursive: true });
+const dir = mkdtempSync(join(root, ".temp/json-probes-"));
 const driver = process.env.TSONIC_DRIVER;
 const runClient = driver ? (await import(pathToFileURL(resolve(driver)))).runClient : runJavaScript;
 const builds = driver ? [["mojo", []], ["address", ["-O1", "--sanitize", "address"]]] : [["js", []]];
@@ -20,7 +20,7 @@ function runJavaScript(cwd) {
     writeFileSync(join(cwd, "tsonic.json"), JSON.stringify({ main: "src/main.ts", targets: ["js"] }));
     writeFileSync(join(cwd, "package.json"), JSON.stringify({ private: true, type: "module", dependencies: { "@tsonic/json": "*" } }));
     const opts = { cwd, encoding: "utf8", timeout: 60000 };
-    const build = cli ? spawnSync(process.execPath, [cli, "build"], opts) : spawnSync("tsonic-js", ["build"], opts);
+    const build = cli ? spawnSync(process.execPath, [cli, "build"], opts) : spawnSync("tsonic", ["build", "js"], opts);
     if (build.error) throw build.error;
     if (build.status !== 0) return { ok: false, buildCode: build.status, errors: build.stderr, output: build.stdout };
     const result = spawnSync(process.execPath, ["out/js/start.mjs"], opts);
