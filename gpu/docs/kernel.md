@@ -1,0 +1,111 @@
+# Kernel operations
+
+## Positions
+
+`gpu:core` exports `At` and `Wave` from `src/device.ts`. They are native
+values in `src/device.mojo` with visible read-only fields. No constructor
+is available to an application. The launch constructs one `At(grid, note)`
+per thread. The positions are independent on copy. The private error
+note belongs to the launch and is shared. Nothing in a kernel takes an
+event loop, allocates on a heap, or raises.
+
+On NVIDIA, AMD and Apple the native constructor reads
+[the MAX 26.8 indices](https://max.modular.com/api/mojo/max/gpu/)
+`global_idx`, `block_idx` and `thread_idx` for `global`, `group` and
+`thread`. `grid` exposes the launch groups and threads. Before calling
+a kernel, `active()` checks the three global coordinates against the
+logical extents. `index` counts x first, then y, then z within these
+extents, independent of padding. The host checks each extent and the
+product for overflow. Positions require no feature. Compare every
+position on an uneven plane and a three-dimensional grid, including
+the first and last active threads and untouched padding.
+
+`wave` needs the waves feature on use. Its lane and index are the
+remainder and quotient of the linear thread index within its group
+by [WARP_SIZE](https://max.modular.com/api/mojo/max/gpu/globals/).
+Test a multidimensional group crossing a wave boundary and compare
+every lane. The size comes from the target, including 64 for AMD
+CDNA3 and CDNA4.
+
+## Reading and writing
+
+`src/device.ts` declares positions, access and synchronization, with
+`src/device.rules.json` giving the role of each device operation. The
+compiler checks uses of the same buffer and the launch compares captured
+views before submission. A buffer argument to a device operation reaches
+Mojo as `View[T]`, a typed pointer and a 32-bit count. A room reaches it
+as `Room[T]`, a byte offset and an element count. All operations below are
+device functions on NVIDIA, AMD and Apple.
+
+| Tsonic | Implementation in `src/device.mojo` | Check |
+| --- | --- | --- |
+| `at.read(buffer)` | lend an immutable `Span` for the view | compare a whole view and a part, including an empty part |
+| `at.set(buffer, value)` | check `index` against the view count before storing | use a shorter output, check the note and the next run |
+| `at.cells(buffer)` | wrap the view and note, without copying data | write in reverse, read by index |
+| `cells.load(i)` and `store(i, value)` | check before forming an address | try count, zero on empty, and the largest index |
+| `cells.loadAt(i)` and `storeAt(i, value)` | the same pointer operations without the comparison | compare valid indices with the checked pair, refuse use outside `unsafe` |
+| `at.shared<T, N>()` | one typed group array for each static call site, with that site's number as the last compile-time argument | use two arrays of the same size in the same kernel |
+| `at.shared(room)` | offset a [dynamic shared allocation](https://max.modular.com/gpu/memory/) in bytes, then use the element type | give two rooms different offsets, including a nonzero aligned offset |
+| `at.barrier()` | [MAX block barrier](https://max.modular.com/api/mojo/max/gpu/sync/sync/barrier/) | reverse the elements inside a group, refuse a divergent call |
+| `at.fence()` | order this thread's writes for the device, without waiting for another group | publish data then an atomic flag |
+| `at.has(feature)` | constant chosen by the target | omit an unsupported branch |
+| `at.fail(text)` | the emitter replaces a literal message with its recorded site | fail, finish a barrier, wait for the error, then run again |
+
+A checked index outside the count records code 1 with the location of the
+call. An invalid load returns the all-zero bits of the plain type. Invalid
+writes do nothing. Division by zero, a program failure and an invalid lane
+use codes 2, 3 and 4. Only the first note is kept. The check for a slice
+index belongs to the compiler. Native cells check their own indices. The
+shared address stays in its own address space, including on Metal. Shared
+memory is uninitialized. The program writes it before reading it.
+
+The native calls neither raise nor call out. Thread positions and copied
+descriptors belong to the caller. The note and atomic cells use atomic
+updates. Other accesses affect only the chosen element, whose type is
+plain. A concurrent store without synchronization can produce mixed bits.
+
+## Atomic operations
+
+`src/atomics.mojo` uses [Mojo atomic operations](https://github.com/modular/modular/blob/max/v26.8.0/Mojo/stdlib/std/atomic/atomic.mojo)
+on the element in its own address space. All return the old value. Check
+the index first as for `load`, including the zero result for an invalid
+index. Test the returned values of every operation, failed and successful
+comparisons, a histogram with colliding updates, and updates within a group.
+
+| Cells operation | Native operation |
+| --- | --- |
+| `add`, `subtract` | fetch and add, negating the argument for subtraction |
+| `min`, `max` | compare and exchange until this value is installed or already current |
+| `and`, `or`, `xor` | compare and exchange on integer bits |
+| `exchange` | compare and exchange until the replacement succeeds |
+| `compareExchange` | one strong comparison, returning the observed value on either outcome |
+
+The 32-bit signed and unsigned integer forms need no feature. Integer
+64-bit forms require `atomic64`, and arithmetic or exchange of `float32`
+requires `atomicFloat`. The bitwise operations require integers. The
+native comparison uses bits even with floating-point arguments.
+
+## Device coverage
+
+`test/native/kernel.mojo` checks all coordinates in a padded space,
+independence of same-sized static tiles, room offsets, visibility through
+a barrier, previous values of atomic operations, colliding updates across
+groups and the first note for an invalid index. It reuses the device after
+the error. It runs on a physical card. Cross-compilation checks target
+availability separately from execution.
+
+`src/device.mojo` imports shape, memory and atomics. The native class
+fields use the same names as the declarations, with no application
+constructor. `src/atomics.mojo` uses only the standard library. The
+shared address keeps the shared space through reads and writes. For
+plain records the transfer copies exactly the bytes of the type, with no
+application copy, destructor or implicit conversion.
+
+All three platforms use relaxed element operations and a sequential
+fence. MAX 26.8 exposes `threadfence` only on NVIDIA. The common
+`std.atomic.fence` with sequential ordering works on earlier Metal
+targets where acquire-release fences are unavailable. Metal requires
+weak comparison. Retry while the observed bits equal the expected bits,
+including floating-point NaNs and signed zero. This gives the strong
+operation to the caller. MAX `min` and `max` atomics have no old-value
+result. The same comparison loop supplies that result on every device.
