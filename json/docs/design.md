@@ -3,17 +3,17 @@
 The package owns JSON syntax and conversion. The frontend owns type descriptions,
 typed code generation and ownership checks under LLD 13, 20, 22 and 23.
 The same Tsonic source serves each supported target. The package manifest
-enables JavaScript and Mojo. The package has no runtime dependency on a platform
+enables JavaScript, Mojo and Rust. The package has no runtime dependency on a platform
 parser. Reading a number through a platform floating-point value would lose
 some 64-bit integers. Building a dictionary first would hide duplicate keys.
 
 ## Package boundary
 
-Clients on both targets import the public functions from `@tsonic/json`.
-The same npm archive serves JavaScript and Mojo. It contains the Tsonic
+Clients on all targets import the public functions from `@tsonic/json`.
+The same npm archive serves JavaScript, Mojo and Rust. It contains the Tsonic
 sources, `tsonic.json`, the package metadata, README and `pixi.toml`.
 The latter specifies the Mojo compiler version for the project's Pixi
-environment. Check the README example against that archive on both targets.
+environment. Check the README example against that archive on each target.
 
 | File | Responsibility |
 | --- | --- |
@@ -43,6 +43,14 @@ container, and a space after each colon. Zero means compact output.
 In a quoted control escape each hexadecimal digit comes from a number
 between 0 and 15. Its code point must be ASCII. Failure of that conversion
 is an internal error. Omitting a digit would produce invalid JSON.
+
+## Rust cursor
+
+Cargo.toml selects src/native.rs. Its units module borrows UTF-8 text.
+Offsets are byte positions at scalar boundaries. The four-byte lead
+reports 136 so the shared reader counts two UTF-16 units. Only part
+creates runtime text. The plain run includes DEL and stops before a
+quote, backslash, control byte or non-ASCII byte.
 
 ## Structure
 
@@ -321,7 +329,7 @@ column gives the range of peak resident sizes for the entire process.
 | Node JSON.parse and JSON.stringify | 380.2 | 120.0 | 372252–373528 |
 | Handwritten Mojo | 73.3 | 86.5 | 211600–211880 |
 
-These figures cover the `Position` implementation on both targets. The byte-offset experiment
+These figures cover the `Position` implementation on each target. The byte-offset experiment
 kept the UTF-8 bytes of the whole input and decoded numbers and unescaped
 strings when requested by the typed reader. Both versions used the same
 writer.
