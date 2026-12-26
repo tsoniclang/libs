@@ -1,52 +1,96 @@
-import { field } from "./path";
+import { unit, part, plainEnd } from "./units";
+import { depthMessage, field, maxDepth } from "./path";
 
-class Token {
-    readonly kind: string;
-    readonly value: string;
-    readonly position: uint32;
-    readonly parent: uint32;
-    readonly key: string;
-    readonly ordinal: uint32;
-    readonly table: uint32;
-    after: uint32;
-    size: uint32;
-
-    constructor(kind: string, value: string, position: uint32, parent: uint32, key: string, ordinal: uint32, table: uint32) {
-        this.kind = kind;
-        this.value = value;
-        this.position = position;
-        this.parent = parent;
-        this.key = key;
-        this.ordinal = ordinal;
-        this.table = table;
-        this.after = 0;
-        this.size = 0;
-    }
-}
+export const nullKind: uint32 = 0;
+export const booleanKind: uint32 = 1;
+export const numberKind: uint32 = 2;
+export const stringKind: uint32 = 3;
+export const arrayKind: uint32 = 4;
+export const objectKind: uint32 = 5;
 
 export class Document {
     // Slot zero supplies null for an omitted nullable field. The root is at one.
-    tokens: Token[];
+    kinds: uint32[];
+    data: uint32[];
+    positions: uint32[];
+    parents: uint32[];
+    labels: uint32[];
+    after: uint32[];
+    sizes: uint32[];
     names: Map<string, uint32>[];
+    texts: string[];
 
     constructor() {
-        this.tokens = [new Token("null", "", 0, 0, "", 0, 0)];
+        this.kinds = [0];
+        this.data = [0];
+        this.positions = [0];
+        this.parents = [0];
+        this.labels = [0];
+        this.after = [0];
+        this.sizes = [0];
+        this.texts = [];
         this.names = [];
     }
 
-    find(i: uint32, key: string): uint32 {
-        const table = this.tokens[i].table;
-        if (!this.names[table].has(key)) return 0;
-        return this.names[table][key];
+    append(this: mut<Document>, kind: uint32, data: uint32, position: uint32, parent: uint32, label: uint32): void {
+        this.kinds.add(kind);
+        this.data.add(data);
+        this.positions.add(position);
+        this.parents.add(parent);
+        this.labels.add(label);
+        this.after.add(this.kinds.count);
+        this.sizes.add(0);
+        this.sizes[parent] += 1;
+    }
+
+    store(this: mut<Document>, text: string): uint32 {
+        const n = this.texts.count;
+        this.texts.add(text);
+        return n;
+    }
+
+    key(i: uint32): string { return this.texts[this.labels[i]]; }
+    text(i: uint32): string { return this.texts[this.data[i]]; }
+
+    find(i: uint32, key: string, next: uint32): uint32 {
+        if (next !== 0 && next < this.after[i] && this.key(next) === key) return next;
+        const table = this.data[i];
+        if (table !== 0) {
+            if (!this.names[table - 1].has(key)) return 0;
+            return this.names[table - 1][key];
+        }
+        let child = i + 1;
+        for (let n: uint32 = 0; n < this.sizes[i]; n += 1) {
+            if (child !== next && this.key(child) === key) return child;
+            child = this.after[child];
+        }
+        return 0;
+    }
+
+    addName(this: mut<Document>, i: uint32, key: string, id: uint32): void {
+        const size = this.sizes[i];
+        if (size < 8) return;
+        if (size === 8) {
+            let index = new Map<string, uint32>();
+            let child = i + 1;
+            for (let n: uint32 = 0; n < size; n += 1) {
+                index.set(this.key(child), child);
+                child = this.after[child];
+            }
+            this.names.add(move(index));
+            this.data[i] = this.names.count;
+        }
+        const table = this.data[i];
+        this.names[table - 1].set(key, id);
     }
 
     path(i: uint32): string {
         let parts: string[] = [];
         let p = i;
         while (p > 1) {
-            const parent = this.tokens[p].parent;
-            if (this.tokens[parent].kind === "array") parts.add(`[${this.tokens[p].ordinal}]`);
-            else parts.add(field(this.tokens[p].key));
+            const parent = this.parents[p];
+            if (this.kinds[parent] === arrayKind) parts.add(`[${this.labels[p]}]`);
+            else parts.add(field(this.key(p)));
             p = parent;
         }
         let out: string[] = ["$"];
@@ -55,15 +99,15 @@ export class Document {
     }
 
     error(i: uint32, message: string): Error {
-        return new Error(`${this.path(i)} — ${message} at UTF-16 offset ${this.tokens[i].position}`);
+        return new Error(`${this.path(i)} — ${message} at UTF-16 offset ${this.positions[i]}`);
     }
 
-    require(i: uint32, kind: string): void {
-        if (this.tokens[i].kind !== kind) throw this.error(i, "expected " + kind);
+    require(i: uint32, kind: uint32, name: string): void {
+        if (this.kinds[i] !== kind) throw this.error(i, "expected " + name);
     }
 
-    required(i: uint32, key: string): uint32 {
-        const child = this.find(i, key);
+    required(i: uint32, key: string, next: uint32): uint32 {
+        const child = this.find(i, key, next);
         if (child === 0) throw new Error(this.path(i) + field(key) + " — missing required field");
         return child;
     }
@@ -73,7 +117,10 @@ function digit(c: uint32): boolean { return c >= 48 && c <= 57; }
 
 class Scanner {
     source: string;
-    at: Position;
+    at: uint32;
+    current: uint32;
+    offset: uint32;
+    depth: uint32;
     doc: Document;
     parent: uint32;
     key: string;
@@ -81,7 +128,10 @@ class Scanner {
 
     constructor(s: string) {
         this.source = s;
-        this.at = s.start;
+        this.at = 0;
+        this.current = unsafe(() => unit(s, 0));
+        this.offset = 0;
+        this.depth = 0;
         this.doc = new Document();
         this.parent = 0;
         this.key = "";
@@ -91,25 +141,34 @@ class Scanner {
     error(why: string): Error {
         let path = this.doc.path(this.parent);
         if (this.hasKey) path += field(this.key);
-        else if (this.parent !== 0 && this.doc.tokens[this.parent].kind === "array") path += `[${this.doc.tokens[this.parent].size}]`;
-        return new Error(`${path} at UTF-16 offset ${this.source.offset16(this.at)} — ${why}`);
+        else if (this.parent !== 0 && this.doc.kinds[this.parent] === arrayKind) path += `[${this.doc.sizes[this.parent]}]`;
+        return new Error(`${path} at UTF-16 offset ${this.offset} — ${why}`);
     }
 
-    peek(): uint32 { return this.at.code ?? 1114112; }
     take(this: mut<Scanner>): uint32 {
-        const c = this.peek();
-        const next = this.at.next();
-        if (next === null) throw this.error("unexpected end");
-        this.at = next;
+        const c = this.current;
+        if (c < 128) {
+            this.at += 1;
+            this.offset += 1;
+        } else if (c === 128) {
+            throw this.error("unexpected end");
+        } else if (c <= 132) {
+            this.at += c - 128;
+            this.offset += 1;
+        } else {
+            this.at += c - 132;
+            this.offset += 2;
+        }
+        this.current = unsafe(() => unit(this.source, this.at));
         return c;
     }
     expect(this: mut<Scanner>, c: uint32): void {
-        if (this.peek() !== c) throw this.error("unexpected token");
+        if (this.current !== c) throw this.error("unexpected token");
         this.take();
     }
     space(this: mut<Scanner>): void {
         while (true) {
-            const c = this.peek();
+            const c = this.current;
             if (c !== 32 && c !== 9 && c !== 10 && c !== 13) return;
             this.take();
         }
@@ -144,18 +203,29 @@ class Scanner {
         return 65536 + (high - 55296) * 1024 + low - 56320;
     }
     text(this: mut<Scanner>): string {
-        this.expect(34);
-        let parts: string[] = [];
+        if (this.current !== 34) throw this.error("unexpected token");
+        // plainEnd reads the first unit after the quote.
+        this.at += 1;
+        this.offset += 1;
+        let value = "";
         let start = this.at;
         while (true) {
-            const c = this.peek();
+            const end = unsafe(() => plainEnd(this.source, this.at));
+            this.offset += end - this.at;
+            this.at = end;
+            this.current = unsafe(() => unit(this.source, end));
+            const c = this.current;
             if (c === 34 || c === 92) {
-                if (this.at !== start) parts.add(this.source.slice(start, this.at));
+                if (end !== start) {
+                    const run = unsafe(() => part(this.source, start, end));
+                    if (value === "") value = run;
+                    else value += run;
+                }
                 this.take();
-                if (c === 34) return parts.join("");
+                if (c === 34) return value;
                 const ch = string.fromCode(this.escape());
                 if (ch === null) throw this.error("unpaired low surrogate");
-                parts.add(ch);
+                value += ch;
                 start = this.at;
             } else {
                 if (c < 32) throw this.error("unescaped control");
@@ -164,77 +234,88 @@ class Scanner {
         }
     }
     digits(this: mut<Scanner>): void {
-        if (!digit(this.peek())) throw this.error("expected digit");
-        while (digit(this.peek())) this.take();
+        if (!digit(this.current)) throw this.error("expected digit");
+        let i = this.at + 1;
+        let c = unsafe(() => unit(this.source, i));
+        while (digit(c)) {
+            i += 1;
+            c = unsafe(() => unit(this.source, i));
+        }
+        this.offset += i - this.at;
+        this.at = i;
+        this.current = c;
     }
     number(this: mut<Scanner>): string {
         const start = this.at;
-        if (this.peek() === 45) this.take();
-        if (this.peek() === 48) this.take();
+        if (this.current === 45) this.take();
+        if (this.current === 48) this.take();
         else this.digits();
-        if (this.peek() === 46) {
+        if (this.current === 46) {
             this.take();
             this.digits();
         }
-        if (this.peek() === 69 || this.peek() === 101) {
+        if (this.current === 69 || this.current === 101) {
             this.take();
-            if (this.peek() === 43 || this.peek() === 45) this.take();
+            if (this.current === 43 || this.current === 45) this.take();
             this.digits();
         }
-        return this.source.slice(start, this.at);
+        return unsafe(() => part(this.source, start, this.at));
     }
 
     // Parent links of open containers are the parser stack. No recursive descent.
     value(this: mut<Scanner>): void {
-        this.space();
-        const pos = this.source.offset16(this.at);
-        const c = this.peek();
-        let kind = "number";
-        let value = "";
-        const table = this.doc.names.count;
+        const pos = this.offset;
+        const c = this.current;
+        let kind = numberKind;
+        let data: uint32 = 0;
         if (c === 123 || c === 91) {
+            if (this.depth === maxDepth) throw this.error(depthMessage);
+            this.depth += 1;
             this.take();
-            if (c === 123) {
-                kind = "object";
-                this.doc.names.add(new Map<string, uint32>());
-            } else kind = "array";
+            kind = c === 123 ? objectKind : arrayKind;
         } else if (c === 34) {
-            kind = "string";
-            value = this.text();
+            kind = stringKind;
+            const value = this.text();
+            data = this.doc.store(value);
         } else if (c === 110 || c === 116 || c === 102) {
-            value = c === 110 ? "null" : c === 116 ? "true" : "false";
-            kind = c === 110 ? "null" : "boolean";
+            const value = c === 110 ? "null" : c === 116 ? "true" : "false";
+            kind = c === 110 ? nullKind : booleanKind;
+            if (c === 116) data = 1;
             for (const letter of value) this.expect(letter);
-        } else value = this.number();
-        const id = this.doc.tokens.count;
-        const parent = this.parent;
-        const ordinal = this.doc.tokens[parent].size;
-        if (this.hasKey) {
-            const t = this.doc.tokens[parent].table;
-            this.doc.names[t].set(this.key, id);
+        } else {
+            const value = this.number();
+            data = this.doc.store(value);
         }
-        this.doc.tokens[parent].size += 1;
-        this.doc.tokens.add(new Token(kind, value, pos, parent, this.key, ordinal, table));
-        this.key = "";
-        this.hasKey = false;
+        const id = this.doc.kinds.count;
+        const parent = this.parent;
+        let label: uint32 = 0;
+        if (this.hasKey) {
+            this.doc.addName(parent, this.key, id);
+            label = this.doc.store(this.key);
+            this.key = "";
+            this.hasKey = false;
+        } else label = this.doc.sizes[parent];
+        this.doc.append(kind, data, pos, parent, label);
         if (c === 123 || c === 91) this.parent = id;
-        else this.doc.tokens[id].after = id + 1;
     }
 
     scan(this: mut<Scanner>): void {
+        this.space();
         this.value();
         while (this.parent !== 0) {
             this.space();
             const p = this.parent;
-            const obj = this.doc.tokens[p].kind === "object";
+            const obj = this.doc.kinds[p] === objectKind;
             const close: uint32 = obj ? 125 : 93;
-            if (this.peek() === close) {
+            if (this.current === close) {
                 this.take();
-                this.doc.tokens[p].after = this.doc.tokens.count;
-                this.parent = this.doc.tokens[p].parent;
+                this.depth -= 1;
+                this.doc.after[p] = this.doc.kinds.count;
+                this.parent = this.doc.parents[p];
                 continue;
             }
-            if (this.doc.tokens[p].size !== 0) {
+            const hasEntries = this.doc.sizes[p] !== 0;
+            if (hasEntries) {
                 this.expect(44);
                 this.space();
             }
@@ -242,14 +323,15 @@ class Scanner {
                 const key = this.text();
                 this.key = key;
                 this.hasKey = true;
-                if (this.doc.find(p, this.key) !== 0) throw this.error("duplicate name");
+                if (hasEntries && this.doc.find(p, this.key, 0) !== 0) throw this.error("duplicate name");
                 this.space();
                 this.expect(58);
+                this.space();
             }
             this.value();
         }
         this.space();
-        if (this.at !== this.source.end) throw this.error("trailing input");
+        if (this.current !== 128) throw this.error("trailing input");
     }
 }
 export function scan(source: string): Document {

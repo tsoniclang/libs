@@ -1,6 +1,6 @@
 {
     "name": "@tsonic/json",
-    "version": "0.1.0",
+    "version": "0.3.0",
     "license": "MIT",
     "description": "Read and write JSON with Tsonic types.",
     "repository": {
@@ -10,6 +10,6 @@
     },
     "publishConfig": { "access": "public" },
     "type": "module",
-    "files": ["src", "tsonic.json"],
+    "files": ["src", "tsonic.json", "pixi.toml"],
     "scripts": { "test": "node test/support/run.mjs" }
 }

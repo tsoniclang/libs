@@ -11,5 +11,6 @@ export function stringify<T>(value: T): string { return stringify<T>(value, 0); 
 export function stringify<T>(value: T, indent: uint32): string {
     let w = new Writer(indent);
     emit<T>(w, value);
-    return w.parts.join("");
+    const { out } = move(w);
+    return out;
 }
