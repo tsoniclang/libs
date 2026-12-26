@@ -1,5 +1,21 @@
 # Kernel operations
 
+## Files
+
+Paths and import edges use the same form as the [host inventory](design.md).
+A module owns the files in its row. Its imports are the union of the
+Tsonic, JavaScript and Mojo edges. Paths are relative to `src`.
+
+| Files | Owner | Imports within the package |
+| --- | --- | --- |
+| `device.ts`, `device.rules.json`, `device.mojo` | At, Wave, Cells and their native operations | shape, buffer, memory, atomics, cooperate, scalar |
+| `atomics.mojo` | Atomic updates | scalar |
+| `cooperate.mojo` | Wave and group operations | memory |
+| `scalar.mojo` | Numeric representation | none |
+| `math.ts`, `math.rules.json`, `math.mojo`, `math.mjs` | gpu:math | none |
+| `small.ts` | Float8 and Int4x2 | none |
+| `vector.ts`, `vector.rules.json`, `vector.mojo`, `vector.mjs` | Vector and Mask | scalar |
+
 ## Positions
 
 `gpu:core` exports `At` and `Wave` from `src/device.ts`. They are native
@@ -96,7 +112,7 @@ and the first note for an invalid index. It reuses the device after
 the error. It runs on a physical card. Cross-compilation checks target
 availability separately from execution.
 
-`src/device.mojo` imports shape, memory and atomics. The native class
+`src/device.mojo` imports shape, memory, atomics, cooperate and scalar. The native class
 fields use the same names as the declarations, with no application
 constructor. `src/atomics.mojo` uses the standard library and `src/scalar.mojo`. The
 shared address keeps the shared space through reads and writes. For
