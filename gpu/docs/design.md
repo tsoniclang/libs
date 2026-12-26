@@ -53,7 +53,7 @@ returns the usable devices in adapter order. An absent driver or a machine
 with no device has the same result as JavaScript. A failure on an available
 adapter reports its context. Each handle keeps its selected queue alive.
 `gpu.queue()` creates a distinct stream on the same device. Queue and Gpu
-provide the same operations. An operation on a buffer uses its home queue
+provide the same operations. Queue is an alias of Gpu. An operation on a buffer uses its home queue
 unless its caller chooses another queue.
 
 `Triple` has three uint32 fields x, y, z. `Grid` has groups and threads,
@@ -162,7 +162,10 @@ the device at replay. An error during capture releases the incomplete
 graph and leaves the queue usable.
 
 `gpu.limits` reports maximum group dimensions, thread dimensions, total
-threads per group, shared bytes per group and device memory. `gpu.has`
+threads per group, shared bytes per group and device memory. Its fields
+are groups and threads (Triple), threadsPerGroup and sharedBytes (uint32),
+and memoryBytes (uint64). Device discovery queries the count once and
+opens the requested device only when its number is in range. `gpu.has`
 answers float64, float16, bfloat16, int64, atomicFloat, atomic64, waves,
 print, timing, recording and reach from the device. Tiles are false.
 An unknown feature is false. The selected branch of a kernel guards

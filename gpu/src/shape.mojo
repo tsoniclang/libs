@@ -77,3 +77,18 @@ def automatic(extent: Triple, ctx: DeviceContext[]) raises -> NativeGrid:
         Triple(x, y, z),
         extent,
     )
+
+
+def line(groups: UInt32, threads: UInt32) -> Grid:
+    return Grid(Triple(groups, 1, 1), Triple(threads, 1, 1))
+
+
+def plane(groupsX: UInt32, groupsY: UInt32, threadsX: UInt32, threadsY: UInt32) -> Grid:
+    return Grid(Triple(groupsX, groupsY, 1), Triple(threadsX, threadsY, 1))
+
+
+def space(
+    groupsX: UInt32, groupsY: UInt32, groupsZ: UInt32,
+    threadsX: UInt32, threadsY: UInt32, threadsZ: UInt32
+) -> Grid:
+    return Grid(Triple(groupsX, groupsY, groupsZ), Triple(threadsX, threadsY, threadsZ))

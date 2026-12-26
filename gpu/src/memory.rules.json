@@ -5,5 +5,14 @@
     "countOf": {"types": [{"takes": "any"}], "fails": false, "reenters": false, "thread": "program", "requires": "nothing", "inputs": [{}]},
     "firstQueue": {"fails": true, "reenters": false, "thread": "program", "requires": "nothing", "inputs": []},
     "upload": {"types": [{"takes": "any"}], "fails": true, "reenters": false, "thread": "program", "requires": "nothing", "inputs": [{}, {"escapes": "no"}]},
-    "download": {"types": [{"takes": "any"}], "fails": false, "reenters": false, "thread": "program", "requires": "nothing", "inputs": [{}]}
+    "download": {"types": [{"takes": "any"}], "fails": false, "reenters": false, "thread": "program", "requires": "nothing", "inputs": [{}]},
+    "Limits": {"category": "value"},
+    "allQueues": {"fails": true, "reenters": false, "thread": "program", "requires": "nothing", "inputs": []},
+    "newQueue": {"fails": true, "reenters": false, "thread": "program", "requires": "nothing", "inputs": [{}]},
+    "deviceLimits": {"fails": true, "reenters": false, "thread": "program", "requires": "nothing", "inputs": [{}]},
+    "supports": {"fails": true, "reenters": false, "thread": "program", "requires": "nothing", "inputs": [{}, {"escapes": "no"}]},
+    "done": {"fails": false, "reenters": false, "thread": "program", "requires": "nothing", "inputs": [{}]},
+    "empty": {"types": [{"takes": "any"}], "fails": true, "reenters": false, "thread": "program", "requires": "nothing", "inputs": [{}, {}]},
+    "part": {"types": [{"takes": "any"}], "fails": true, "reenters": false, "thread": "program", "requires": "nothing", "inputs": [{}, {}, {}]},
+    "room": {"types": [{"takes": "any"}], "fails": false, "reenters": false, "thread": "program", "requires": "nothing", "inputs": [{}]}
 }

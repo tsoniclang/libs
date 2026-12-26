@@ -1,17 +1,25 @@
-import { Buffer } from "./buffer";
+import { Buffer, Room } from "./buffer";
 import type { At } from "./device";
-import { NativeQueue, firstQueue, upload } from "./memory";
-import { each } from "./native";
+import {
+    NativeQueue, Limits, allQueues, deviceLimits, done, empty, firstQueue, newQueue, room, supports, upload
+} from "./memory";
+import { each, eachPlane, eachSpace, run } from "./native";
+import type { Grid } from "./shape";
 
 export { Buffer, Room } from "./buffer";
 export { At, Cells, Wave } from "./device";
-export { Grid, Triple } from "./shape";
+export { Limits } from "./memory";
+export { Grid, Triple, line, plane, space } from "./shape";
+
+export type Queue = Gpu;
 
 export class Gpu implements ImplicitlyCopyable {
     private readonly native: NativeQueue;
+    readonly limits: Limits;
 
     private constructor(queue: NativeQueue) {
         this.native = queue;
+        this.limits = deviceLimits(queue);
     }
 
     static async first(): Task<Gpu | null> {
@@ -20,11 +28,49 @@ export class Gpu implements ImplicitlyCopyable {
         return new Gpu(queue);
     }
 
+    static async all(): Task<Gpu[]> {
+        let devices: Gpu[] = [];
+        for (const queue of allQueues()) devices.push(new Gpu(queue));
+        return devices;
+    }
+
+    queue(): Queue {
+        return new Gpu(newQueue(this.native));
+    }
+
+    has(feature: string): boolean {
+        return supports(this.native, feature);
+    }
+
+    done(): Task<void> {
+        return done(this.native);
+    }
+
     buffer<T extends Plain>(values: Slice<T>): Buffer<T> {
         return new Buffer<T>(upload<T>(this.native, values));
     }
 
+    empty<T extends Plain>(count: uint32): Buffer<T> {
+        return new Buffer<T>(empty<T>(this.native, count));
+    }
+
+    room<T extends Plain>(count: uint32): Room<T> {
+        return new Room<T>(room<T>(count));
+    }
+
     each(count: uint32, kernel: (at: At) => void): void {
         each(this.native, count, kernel);
+    }
+
+    eachPlane(width: uint32, height: uint32, kernel: (at: At) => void): void {
+        eachPlane(this.native, width, height, kernel);
+    }
+
+    eachSpace(width: uint32, height: uint32, depth: uint32, kernel: (at: At) => void): void {
+        eachSpace(this.native, width, height, depth, kernel);
+    }
+
+    run(grid: Grid, kernel: (at: At) => void): void {
+        run(this.native, grid, kernel);
     }
 }

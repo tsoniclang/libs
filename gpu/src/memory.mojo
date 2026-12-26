@@ -1,9 +1,10 @@
+from .shape import Triple
 from tsonic_runtime.loop import Loop
 from tsonic_runtime.task import Pending, Work
 from max.gpu.host import DeviceContext, DeviceBuffer, HostBuffer, DeviceEvent
 from max.gpu.host.device_attribute import DeviceAttribute
 from std.memory import ArcPointer, unsafe_memcpy
-from std.sys import size_of, align_of
+from std.sys import size_of, has_accelerator
 from std.atomic import Atomic
 
 @fieldwise_init
@@ -66,7 +67,10 @@ struct NativeQueue(ImplicitlyCopyable, Identifiable):
         if name == "bfloat16":
             if cuda:
                 return ctx.device().get_attribute(DeviceAttribute.COMPUTE_CAPABILITY_MAJOR) >= 8
-            return hip and ctx.device().get_arch().startswith("gfx9")
+            if not hip:
+                return False
+            var arch = ctx.device().get_arch()
+            return arch == "gfx908" or arch == "gfx90a" or arch.startswith("gfx94") or arch.startswith("gfx95") or arch.startswith("gfx12")
         if name == "int64" or name == "float16" or name == "waves":
             return cuda or hip or metal
         if name == "float64" or name == "atomic64" or name == "atomicFloat" or name == "print":
@@ -149,7 +153,7 @@ def countOf[T: Movable & Deinitable, //](buffer: NativeBuffer[T]) -> UInt32:
 
 
 def firstQueue() raises -> Optional[NativeQueue]:
-    if DeviceContext.number_of_devices() == 0:
+    if not has_accelerator() or DeviceContext.number_of_devices() == 0:
         return None
     return NativeQueue(DeviceContext())
 
@@ -227,5 +231,70 @@ def download[T: Movable & Deinitable, //](mut loop: Loop, buffer: NativeBuffer[T
         return loop.work(_read(buffer))
     except error:
         var result = Pending[List[T]](loop)
+        result.sender(loop).fail(String(error))
+        return result^
+
+
+@fieldwise_init
+struct Limits(ImplicitlyCopyable, TrivialRegisterPassable):
+    var groups: Triple
+    var threads: Triple
+    var threadsPerGroup: UInt32
+    var sharedBytes: UInt32
+    var memoryBytes: UInt64
+
+
+def allQueues() raises -> List[NativeQueue]:
+    var result = List[NativeQueue]()
+    if has_accelerator():
+        for index in range(DeviceContext.number_of_devices()):
+            result.append(NativeQueue(DeviceContext(index)))
+    return result^
+
+
+def newQueue(queue: NativeQueue) raises -> NativeQueue:
+    return NativeQueue(DeviceContext(Int(queue.ctx().device().id)))
+
+
+def deviceLimits(queue: NativeQueue) raises -> Limits:
+    var ctx = queue.ctx()
+    var device = ctx.device()
+    var dims = Triple(
+        UInt32(device.max_grid_dim_x()), UInt32(device.max_grid_dim_y()), UInt32(device.max_grid_dim_z())
+    )
+    var threads = Triple(
+        UInt32(device.get_attribute(DeviceAttribute.MAX_BLOCK_DIM_X)),
+        UInt32(device.get_attribute(DeviceAttribute.MAX_BLOCK_DIM_Y)),
+        UInt32(device.get_attribute(DeviceAttribute.MAX_BLOCK_DIM_Z)),
+    )
+    return Limits(
+        dims, threads, UInt32(device.max_threads_per_block()),
+        UInt32(device.max_shared_memory_per_block()), UInt64(ctx.get_memory_info()[1])
+    )
+
+
+def supports(queue: NativeQueue, feature: String) raises -> Bool:
+    return queue.has(feature)
+
+
+def room[T: Movable & Deinitable](count: UInt32) -> NativeRoom[T]:
+    return NativeRoom[T](count)
+
+
+@fieldwise_init
+struct Waiting(Work):
+    comptime Result = NoneType
+    var point: Completion
+
+    def run(deinit self) raises -> NoneType:
+        self.point.wait()
+        return None
+
+
+def done(mut loop: Loop, queue: NativeQueue) -> Pending[NoneType]:
+    try:
+        return loop.work(Waiting(Completion(queue)))
+    except error:
+        var result = Pending[NoneType](loop)
         result.sender(loop).fail(String(error))
         return result^
