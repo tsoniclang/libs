@@ -1,14 +1,16 @@
 import { Buffer, Room } from "./buffer";
 import type { At } from "./device";
 import {
-    NativeQueue, Limits, allQueues, deviceLimits, done, empty, firstQueue, newQueue, room, supports, upload
+    NativeQueue, Limits, allQueues, deviceLimits, done, empty, firstQueue, newQueue, room, supports, upload, writeTo
 } from "./memory";
 import { each, eachPlane, eachSpace, run } from "./native";
 import type { Grid } from "./shape";
+import { Staging, staging } from "./transfer";
 
 export { Buffer, Room } from "./buffer";
 export { At, Cells, Wave } from "./device";
 export { Limits } from "./memory";
+export { Staging } from "./transfer";
 export { Grid, Triple, line, plane, space } from "./shape";
 
 export type Queue = Gpu;
@@ -30,8 +32,8 @@ export class Gpu implements ImplicitlyCopyable {
 
     static async all(): Task<Gpu[]> {
         let devices: Gpu[] = [];
-        for (const queue of allQueues()) devices.push(new Gpu(queue));
-        return devices;
+        for (const queue of allQueues()) devices.add(new Gpu(queue));
+        return move(devices);
     }
 
     queue(): Queue {
@@ -52,6 +54,14 @@ export class Gpu implements ImplicitlyCopyable {
 
     empty<T extends Plain>(count: uint32): Buffer<T> {
         return new Buffer<T>(empty<T>(this.native, count));
+    }
+
+    write<T extends Plain>(buffer: Buffer<T>, values: Slice<T>): void {
+        writeTo<T>(this.native, buffer.native, values);
+    }
+
+    staging<T extends Plain>(count: uint32): Staging<T> {
+        return staging<T>(this.native, count);
     }
 
     room<T extends Plain>(count: uint32): Room<T> {

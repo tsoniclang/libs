@@ -28,10 +28,11 @@ device primitive exists.
 
 | Files | Owner | Imports within the package |
 | --- | --- | --- |
-| `core.ts` | gpu:core exports, device discovery, Gpu and Queue | buffer, device, memory, native, shape, vector |
+| `core.ts` | gpu:core exports, device discovery, Gpu and Queue | buffer, device, memory, native, shape, transfer, vector |
 | `shape.ts`, `shape.rules.json`, `shape.mojo`, `shape.mjs` | Triple, Grid, line, plane, space, native launch shape | none |
-| `memory.ts`, `memory.rules.json`, `memory.mojo`, `memory.mjs` | NativeQueue, NativeBuffer, NativeRoom, staging, Note, typed device views, copies and waits | shape |
-| `buffer.ts` | Buffer, Staging, Room and their checked host operations | memory |
+| `memory.ts`, `memory.rules.json`, `memory.mojo`, `memory.mjs` | NativeQueue, NativeBuffer, NativeRoom, Note, typed device views, basic copies and waits | shape |
+| `buffer.ts` | Buffer, Room and their checked host operations | memory, transfer |
+| `transfer.ts`, `transfer.rules.json`, `transfer.mojo`, `transfer.mjs` | filling, device copies and pinned Staging | memory |
 | `native.ts`, `native.rules.json`, `native.mojo`, `native.mjs` | kernel input boundary, launch, access and feature requirements | shape, memory, device |
 | `schedule.ts`, `schedule.rules.json`, `schedule.mojo`, `schedule.mjs` | marks, queue dependencies, capture and replay | memory |
 | `algorithms.ts` | gpu:algorithms exports | algorithms/linear, algorithms/order, algorithms/matrix |
@@ -115,8 +116,10 @@ from that storage. Both ends survive the transfer.
 
 A device allocation is owned by MAX. On its own stream MAX releases
 storage after prior uses. When a different stream uses the allocation,
-record a completion event and order release on its home stream after
-that event. Hold the address owner through the enqueue. A recorded graph
+remember that stream once on the allocation. At final release order the
+home stream after each such stream. The queue that accepts a launch must
+not block unrelated work on the home stream. If an event cannot be added
+at release, synchronize the individual stream before freeing the storage. Hold the address owner through the enqueue. A recorded graph
 retains every allocation it uses until its last replay finishes. No
 borrowed CPU address crosses a wait.
 
@@ -127,7 +130,12 @@ The caller can assign `values = await buffer.readInto(move(values))`.
 apply to every load and store. Its read and write overloads keep the
 pinned allocation through completion. A write from ordinary memory
 cannot observe a later mutation. Before a staging write can change
-an in-flight source, detach the source or await its transfer.
+an in-flight source, detach the source. A Staging value has one owner.
+Its load, store and count methods address elements. A transfer from it
+uses a read-only loan. Store after a submitted write copies the previous
+bytes into a fresh pinned region before changing them. A readInto consumes
+the staging area and returns it only when the device is done with it.
+Transfers use the staging area on its own stream.
 
 `gpu.done()` waits for the work already submitted. A mark or read
 waits through its place in the stream. Host waits record an event
@@ -203,8 +211,8 @@ unexecuted. Neither the host nor the JavaScript target emulates a GPU.
 | 5 | each, eachPlane, eachSpace, exact coverage, extent and index order | native, shape, device | `test/host/positions.ts` |
 | 5 | line, plane, space, run, bad dimensions and group limits | shape, native | `test/host/grid.ts` |
 | 6 | buffer, empty, read, readInto, write, fill, list, fixed array and slice | buffer, memory | `test/host/transfers.ts` |
-| 6 | part, copyTo, overlap and invalid bounds | buffer, memory | `test/host/parts.ts` |
-| 6 | staging, snapshot and pending lifetime | memory | `test/host/staging.ts` |
+| 6 | part, copyTo, overlap and invalid bounds | buffer, transfer | `test/host/parts.ts` |
+| 6 | staging, snapshot and pending lifetime | transfer | `test/host/staging.ts` |
 | 6, 9 | done, dropped wait, timer progress, first note and recovery | memory, native | `test/host/waits.ts`, `test/host/errors.ts` |
 | 7 | captured aliases, foreign views, static and dynamic room | native, memory | `test/host/aliases.ts` |
 | 12 | queue, queue.write, mark, reached, after and until | schedule, memory | `test/host/queues.ts` |

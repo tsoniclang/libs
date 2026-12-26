@@ -91,9 +91,30 @@ struct NativeQueue(ImplicitlyCopyable, Identifiable):
 
 
 @fieldwise_init
-struct Allocation(ImplicitlyCopyable):
+struct Allocation(Movable):
     var home: NativeQueue
     var storage: DeviceBuffer[DType.uint8]
+    var users: List[DeviceContext[]]
+
+    def remember(mut self, queue: NativeQueue):
+        if self.home is queue:
+            return
+        var ctx = queue.ctx()
+        for previous in self.users:
+            if previous == ctx:
+                return
+        self.users.append(ctx)
+
+    def __deinit__(deinit self):
+        for other in self.users:
+            try:
+                self.home.ctx().enqueue_wait_for(other)
+            except:
+                try:
+                    other.synchronize()
+                except:
+                    # A synchronization error reports a failed stream.
+                    pass
 
 
 def size[T: Movable & Deinitable](count: UInt32) raises -> Int:
@@ -133,7 +154,7 @@ struct NativeRoom[T: Movable & Deinitable](ImplicitlyCopyable, TrivialRegisterPa
 
 def allocate[T: Movable & Deinitable](queue: NativeQueue, count: UInt32) raises -> NativeBuffer[T]:
     var storage = queue.ctx().enqueue_create_buffer[.uint8](max(1, size[T](count)))
-    return NativeBuffer[T](ArcPointer(Allocation(queue, storage)), 0, count)
+    return NativeBuffer[T](ArcPointer(Allocation(queue, storage, [])), 0, count)
 
 
 def empty[T: Movable & Deinitable](queue: NativeQueue, count: UInt32) raises -> NativeBuffer[T]:
@@ -162,11 +183,25 @@ def upload[T: Movable & Deinitable, //](queue: NativeQueue, values: Span[T, _]) 
     if len(values) > Int(UInt32.max):
         raise Error("GPU buffer count exceeds uint32")
     var result = allocate[T](queue, UInt32(len(values)))
-    if len(values):
-        var host = queue.ctx().enqueue_create_host_buffer[.uint8](size[T](result.count))
-        unsafe_memcpy(dest=host.unsafe_ptr().unsafe_bitcast[T](), src=values.unsafe_ptr(), count=len(values))
-        queue.ctx().enqueue_copy(result.allocation[].storage, host)
+    writeTo(queue, result, values)
     return result
+
+
+def writeTo[T: Movable & Deinitable, //](queue: NativeQueue, buffer: NativeBuffer[T], values: Span[T, _]) raises:
+    if Int(buffer.count) != len(values):
+        raise Error("GPU write length does not match the buffer")
+    if queue.ctx().device().id != buffer.allocation[].home.ctx().device().id:
+        raise Error("GPU write uses another device")
+    var bytes = size[T](buffer.count)
+    if bytes:
+        var host = queue.ctx().enqueue_create_host_buffer[.uint8](bytes)
+        unsafe_memcpy(dest=host.unsafe_ptr().unsafe_bitcast[T](), src=values.unsafe_ptr(), count=len(values))
+        buffer.allocation[].remember(queue)
+        queue.ctx().enqueue_copy(buffer.bytes(), host)
+
+
+def write[T: Movable & Deinitable, //](buffer: NativeBuffer[T], values: Span[T, _]) raises:
+    writeTo(buffer.allocation[].home, buffer, values)
 
 
 struct Completion(Movable):
@@ -208,7 +243,7 @@ struct _Read[T: Movable & Deinitable](Work):
 
     def run(deinit self) raises -> Self.Result:
         self.completion.wait()
-        if len(self.values):
+        if size[Self.T](UInt32(len(self.values))):
             unsafe_memcpy(
                 dest=self.values.unsafe_ptr(), src=self.host.unsafe_ptr().unsafe_bitcast[Self.T](),
                 count=len(self.values)
@@ -216,14 +251,33 @@ struct _Read[T: Movable & Deinitable](Work):
         return self.values^
 
 
-def _read[T: Movable & Deinitable, //](buffer: NativeBuffer[T]) raises -> _Read[T]:
+def _into[T: Movable & Deinitable, //](buffer: NativeBuffer[T], var values: List[T]) raises -> _Read[T]:
+    if len(values) != Int(buffer.count):
+        raise Error("GPU read length does not match the buffer")
     var queue = buffer.allocation[].home
-    var host = queue.ctx().enqueue_create_host_buffer[.uint8](max(1, size[T](buffer.count)))
-    if buffer.count:
+    var bytes = size[T](buffer.count)
+    var host = queue.ctx().enqueue_create_host_buffer[.uint8](max(1, bytes))
+    if bytes:
         queue.ctx().enqueue_copy(host, buffer.bytes())
+    return _Read[T](Completion(queue), host, values^)
+
+
+def _read[T: Movable & Deinitable, //](buffer: NativeBuffer[T]) raises -> _Read[T]:
+    _ = size[T](buffer.count)
     var values = List[T]()
     values.resize(unsafe_uninit_length=Int(buffer.count))
-    return _Read[T](Completion(queue), host, values^)
+    return _into(buffer, values^)
+
+
+def downloadInto[T: Movable & Deinitable, //](
+    mut loop: Loop, buffer: NativeBuffer[T], var values: List[T]
+) -> Pending[List[T]]:
+    try:
+        return loop.work(_into(buffer, values^))
+    except error:
+        var result = Pending[List[T]](loop)
+        result.sender(loop).fail(String(error))
+        return result^
 
 
 def download[T: Movable & Deinitable, //](mut loop: Loop, buffer: NativeBuffer[T]) -> Pending[List[T]]:

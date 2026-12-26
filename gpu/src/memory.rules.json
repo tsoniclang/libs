@@ -14,5 +14,8 @@
     "done": {"fails": false, "reenters": false, "thread": "program", "requires": "nothing", "inputs": [{}]},
     "empty": {"types": [{"takes": "any"}], "fails": true, "reenters": false, "thread": "program", "requires": "nothing", "inputs": [{}, {}]},
     "part": {"types": [{"takes": "any"}], "fails": true, "reenters": false, "thread": "program", "requires": "nothing", "inputs": [{}, {}, {}]},
-    "room": {"types": [{"takes": "any"}], "fails": false, "reenters": false, "thread": "program", "requires": "nothing", "inputs": [{}]}
+    "room": {"types": [{"takes": "any"}], "fails": false, "reenters": false, "thread": "program", "requires": "nothing", "inputs": [{}]},
+    "writeTo": {"types": [{"takes": "any"}], "fails": true, "reenters": false, "thread": "program", "requires": "nothing", "inputs": [{}, {}, {"escapes": "no"}]},
+    "write": {"types": [{"takes": "any"}], "fails": true, "reenters": false, "thread": "program", "requires": "nothing", "inputs": [{}, {"escapes": "no"}]},
+    "downloadInto": {"types": [{"takes": "any"}], "fails": false, "reenters": false, "thread": "program", "requires": "nothing", "inputs": [{}, {"keeps": true}]}
 }

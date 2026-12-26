@@ -57,6 +57,7 @@ struct Launch(Movable):
                 if prior.conflicts(item):
                     raise Error("Overlapping GPU read and write captures")
             self._uses.append(item)
+            allocation[].remember(self.queue)
         return value.view()
 
     def encode[T: Movable & Deinitable, //](mut self, value: NativeRoom[T], mode: UInt8) raises -> Room[T]:
@@ -76,10 +77,6 @@ struct Launch(Movable):
             kernel, grid_dim=self.grid.groups.dim(), block_dim=self.grid.threads.dim(),
             shared_mem_bytes=self._shared
         )
-        for item in self._uses:
-            var home = item.allocation[].home
-            if not (home is self.queue):
-                home.ctx().enqueue_wait_for(ctx)
 
 
 trait Kernel(Movable):

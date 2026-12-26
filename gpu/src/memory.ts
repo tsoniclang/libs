@@ -25,3 +25,6 @@ export declare function done(queue: NativeQueue): Task<void>;
 export declare function empty<T extends Plain>(queue: NativeQueue, count: uint32): NativeBuffer<T>;
 export declare function part<T extends Plain>(buffer: NativeBuffer<T>, start: uint32, count: uint32): NativeBuffer<T>;
 export declare function room<T extends Plain>(count: uint32): NativeRoom<T>;
+export declare function writeTo<T extends Plain>(queue: NativeQueue, buffer: NativeBuffer<T>, values: Slice<T>): void;
+export declare function write<T extends Plain>(buffer: NativeBuffer<T>, values: Slice<T>): void;
+export declare function downloadInto<T extends Plain>(buffer: NativeBuffer<T>, values: owned<T[]>): Task<T[]>;

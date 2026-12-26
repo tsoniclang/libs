@@ -8,3 +8,4 @@ export {
     unavailable as newQueue, unavailable as deviceLimits, unavailable as supports,
     unavailable as done, unavailable as empty, unavailable as part, unavailable as room
 };
+export { unavailable as writeTo, unavailable as write, unavailable as downloadInto };
