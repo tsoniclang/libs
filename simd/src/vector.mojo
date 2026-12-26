@@ -141,3 +141,37 @@ def typedLane[T: TrivialRegisterPassable, U: TrivialRegisterPassable, //](value:
         return rebind[U](value)
     else:
         return destination
+
+
+@inline(.always)
+def reordered[T: TrivialRegisterPassable, N: Int](
+    values: Array[T, N], positions: Array[UInt32, N]
+) -> Array[T, N]:
+    var result = values.copy()
+    var source = Pointer(to=values).unsafe_bitcast[T]()
+    comptime if N <= 16:
+        comptime for i in range(N):
+            result[i] = source[unsafe_offset=Int(positions[i])]
+    else:
+        for i in range(N):
+            result[i] = source[unsafe_offset=Int(positions[i])]
+    return result^
+
+
+@inline(.always)
+def gathered[T: TrivialRegisterPassable, N: Int](
+    values: Span[T, _], positions: Array[UInt32, N], kind: UInt8
+) -> Array[T, N]:
+    comptime S = Scalar[numeric_type[T]()]
+    comptime width = _width(N)
+    var result = Array[T, N](fill=rebind[T](S(0)))
+    comptime if N > 0:
+        var source = values.unsafe_ptr().unsafe_bitcast[S]()
+        var offsets = Pointer(to=positions).unsafe_bitcast[UInt32]()
+        var dest = Pointer(to=result).unsafe_bitcast[S]()
+        for i in range(0, N - width + 1, width):
+            var indices = offsets.unsafe_load[width=width](i).cast[DType.int64]()
+            dest.unsafe_store[width=width](i, source.unsafe_gather[width=width](indices))
+        for i in range(N - N % width, N):
+            dest[unsafe_offset=i] = source[unsafe_offset=Int(positions[i])]
+    return result^

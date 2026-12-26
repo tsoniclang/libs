@@ -12,6 +12,8 @@
     "Packed.equal": {"device": true, "deviceRole": "uniform", "fails": false, "reenters": false, "thread": "any", "requires": "nothing", "receiver": {}, "inputs": [{}]},
     "Packed.choose": {"device": true, "deviceRole": "uniform", "fails": false, "reenters": false, "thread": "any", "requires": "nothing", "receiver": {}, "inputs": [{"escapes": "no"}, {}]},
     "Packed.store": {"fails": false, "reenters": false, "thread": "any", "requires": {"text": "The start lies in the slice or at its end and all N lanes fit in the remaining count."}, "receiver": {}, "inputs": [{"escapes": "no", "writes": ["contents", "none"]}, {}]},
+    "reordered": {"device": true, "deviceRole": "uniform", "types": [{"takes": "any"}], "fails": false, "reenters": false, "thread": "any", "requires": {"text": "Each position is within the vector."}, "inputs": [{"escapes": "no"}, {"escapes": "no"}]},
+    "gathered": {"types": [{"takes": "any"}], "fails": false, "reenters": false, "thread": "any", "requires": {"text": "Each position is within the slice."}, "inputs": [{"escapes": "no"}, {"escapes": "no"}, {}]},
     "loaded": {"types": [{"takes": "any"}], "fails": false, "reenters": false, "thread": "any", "requires": {"text": "The start lies in the slice or at its end and all N lanes fit in the remaining count."}, "inputs": [{"escapes": "no"}, {}, {}, {}]},
     "Vector.loadAt": {"requires": {"text": "The start lies in the slice or at its end and all N lanes fit in the remaining count."}},
     "Vector.gatherAt": {"requires": {"text": "Each position must be within the source slice."}},

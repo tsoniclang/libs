@@ -18,6 +18,11 @@ declare function loaded<T extends Numeric, N extends comptime<uint32>>(
     values: Slice<T>, start: uint32, count: uint32, kind: uint8
 ): T[N];
 
+declare function gathered<T extends Numeric, N extends comptime<uint32>>(
+    values: Slice<T>, positions: uint32[N], kind: uint8
+): T[N];
+declare function reordered<T extends Numeric, N extends comptime<uint32>>(values: T[N], positions: uint32[N]): T[N];
+
 function range(total: uint32, start: uint32, count: uint32): void {
     if (start > total || count > total - start) throw new Error("The vector exceeds the slice");
 }
@@ -32,7 +37,7 @@ function activeRange(total: uint32, start: uint32, bits: Slice<uint8>): void {
     }
 }
 
-function storage<T extends Numeric>(zero: T): uint8 {
+export function storage<T extends Numeric>(zero: T): uint8 {
     if (is<int8>(zero)) return 0;
     if (is<int16>(zero)) return 1;
     if (is<int32>(zero)) return 2;
@@ -135,10 +140,8 @@ export class Vector<T extends Numeric, N extends comptime<uint32>> implements Pl
     static gatherAt<U extends Numeric, M extends comptime<uint32>>(
         source: Slice<U>, positions: Vector<uint32, M>
     ): Vector<U, M> {
-        const lanes = positions.lanes();
-        let result = new U[M]();
-        for (let i: uint32 = 0; i < M; i += 1) result[i] = unsafe(() => source[lanes[i]]);
-        return new Vector<U, M>(result);
+        const values = unsafe(() => gathered<U, M>(source, positions.lanes(), storage<U>(0)));
+        return new Vector<U, M>(values);
     }
 
     scatter(destination: mut<Slice<T>>, positions: Vector<uint32, N>): void {
@@ -184,10 +187,8 @@ export class Vector<T extends Numeric, N extends comptime<uint32>> implements Pl
     }
 
     shuffle(positions: uint32[N]): Vector<T, N> {
-        const source = this.lanes();
-        let result = new T[N]();
-        for (let i: uint32 = 0; i < N; i += 1) result[i] = source[positions[i]];
-        return new Vector<T, N>(result);
+        indices(N, positions);
+        return new Vector<T, N>(unsafe(() => reordered<T, N>(this.lanes(), positions)));
     }
 
     shuffle(other: Vector<T, N>, positions: uint32[N]): Vector<T, N> {

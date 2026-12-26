@@ -1,4 +1,4 @@
-const arrays = [
+export const arrays = [
     Int8Array, Int16Array, Int32Array, BigInt64Array, Uint8Array, Uint16Array,
     Uint32Array, BigUint64Array, Float16Array, Float32Array, Float32Array, Float64Array
 ];
@@ -11,6 +11,19 @@ export function loaded(values, start, count, kind) {
     const offset = bytes ? start : values.start + start;
     const result = new arrays[kind](count);
     for (let i = 0; i < count; i++) result[i] = data[offset + i];
+    return result;
+}
+
+export function reordered(values, positions) {
+    return values.map((_, i) => values[positions[i]]);
+}
+
+export function gathered(values, positions, kind) {
+    const bytes = values instanceof Uint8Array;
+    const data = bytes ? values : values.data;
+    const start = bytes ? 0 : values.start;
+    const result = new arrays[kind](positions.length);
+    for (let i = 0; i < positions.length; i++) result[i] = data[start + positions[i]];
     return result;
 }
 
