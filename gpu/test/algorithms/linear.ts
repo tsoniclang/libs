@@ -16,6 +16,11 @@ export async function main(): Task<void> {
     if (totals[0] !== 4 || totals[1] !== 5 || totals[2] !== 8 || totals[3] !== 10 || totals[4] !== 15) {
         throw new Error("Prefix sums");
     }
+    const other = gpu.queue();
+    const one = original.part(1, 1);
+    other.after(gpu.mark());
+    other.write<int32>(one, [11]);
+    if (await sum(other, one) !== 11) throw new Error("Single element queue");
     const none = gpu.empty<int32>(0);
     if (await sum(gpu, none) !== 0 || await reduce(gpu, none, 1, (a, b) => a * b) !== 1) throw new Error("Identity");
     let errors: uint32 = 0;

@@ -16,6 +16,9 @@ export async function main(): Task<void> {
     for (const x of await bytes.read()) if (x !== 9) throw new Error("Byte fill");
     zeros.fill(-9);
     for (const x of await zeros.read()) if (x !== -9) throw new Error("Fill");
+    zeros.part(1, 2).fill(17);
+    list = await zeros.readInto(move(list));
+    if (list[0] !== -9 || list[1] !== 17 || list[2] !== 17) throw new Error("Part fill");
     const fixed: int32[3] = [9, 7, 5];
     zeros.write(fixed);
     list = await zeros.readInto(move(list));

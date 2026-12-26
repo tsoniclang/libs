@@ -108,7 +108,9 @@ neither a host reference count nor an allocator.
 `gpu.buffer<T>(values)` and `write(values)` accept list, array and slice
 through a read-only slice. A transfer to the device snapshots caller
 memory before returning. `empty<T>(count)` initializes all bytes to zero.
-`fill(value)` writes each element in device order. `copyTo(other)` requires
+`fill(value)` writes each element in device order. For a multi-byte value
+the first copy targets one element. The following kernel addresses the
+whole selected part. `copyTo(other)` requires
 equal counts. The same range does no work. A partially overlapping copy
 uses a device temporary. A device-to-device transfer uses peer access
 where available. Otherwise the source queue copies to pinned storage,
@@ -210,7 +212,10 @@ the feature before enqueue. The device page describes `at.has`.
 The algorithms are Tsonic over the same public operations as a client.
 All take a Gpu or Queue as their first input. A function passed to an
 algorithm is selected at the call and is subject to the device rules.
-Each operand belongs to the selected device. Work follows that queue.
+Each accessed operand belongs to the selected device. Work follows that
+queue. A one-element reduction copies the element through the same pairing
+kernel, so it follows preceding writes on that queue and checks the device.
+An empty operation accesses no operand and submits no kernel.
 
 - `map(gpu, from, to, change)` and `zip(gpu, left, right, to, join)` write
   one value per input. Require equal counts and disjoint inputs and output.
