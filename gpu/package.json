@@ -4,6 +4,6 @@
     "license": "MIT",
     "description": "Tsonic device queues, buffers and kernels.",
     "type": "module",
-    "files": ["src", "tsonic.json"],
+    "files": ["src", "tsonic.json", "pixi.toml"],
     "scripts": {"test": "node test/support/structure.mjs && node test/support/run.mjs"}
 }

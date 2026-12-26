@@ -19,28 +19,28 @@ async function environment(project) {
         const dest = join(env, "lib/mojo", name);
         if (!existsSync(dest)) await symlink(join(directory, name), dest);
     }
-    const { version } = JSON.parse(await readFile(join(root, "package.json"), "utf8"));
-    const info = { name: "gpu", version, depends: ["max-core ==26.8.0", "mojo-compiler ==1.3.0"] };
-    await writeFile(join(env, "conda-meta", "gpu-" + version + "-0.json"), JSON.stringify(info), { flag: "wx" });
+    await nativeRecords(project, root);
+}
+
+// Populate the fixture at the minimum supported native versions, without changing a real environment.
+export async function nativeRecords(project, library) {
+    const file = await readFile(join(library, "pixi.toml"), "utf8");
+    for (const match of file.matchAll(/^([\w-]+)\s*=\s*"(?:==|>=)([\d.]+).*"$/gm)) {
+        const [, name, version] = match;
+        const path = join(project, ".pixi/envs/default/conda-meta", name + "-" + version + "-0.json");
+        if (!existsSync(path)) await writeFile(path, JSON.stringify({ name, version, depends: [] }), { flag: "wx" });
+    }
 }
 
 export async function install(project, targets = ["js", "mojo"]) {
-    const js = join(project, "node_modules/@tsonic/gpu");
-    const mojo = join(project, ".pixi/envs/default/share/tsonic/gpu");
-    const manifest = JSON.parse(await readFile(join(root, "tsonic.json"), "utf8"));
-    if (manifest.targets.length !== 1 || manifest.targets[0] !== "js") throw new Error("Expected the JavaScript target");
-    for (const directory of targets.map(target => target === "js" ? js : mojo)) {
-        await mkdir(dirname(directory), { recursive: true });
-        await mkdir(directory);
-        await cp(join(root, "src"), join(directory, "src"), { recursive: true });
+    const { name, files } = JSON.parse(await readFile(join(root, "package.json"), "utf8"));
+    const destination = join(project, "node_modules", name);
+    await mkdir(dirname(destination), { recursive: true });
+    await mkdir(destination);
+    for (const path of ["package.json", "LICENSE", ...files]) {
+        await cp(join(root, path), join(destination, path), { recursive: true });
     }
-    if (targets.includes("js")) {
-        for (const file of ["package.json", "tsonic.json", "LICENSE"]) await cp(join(root, file), join(js, file));
-    }
-    if (!targets.includes("mojo")) return;
-    await environment(project);
-    manifest.targets = ["mojo"];
-    await writeFile(join(mojo, "tsonic.json"), JSON.stringify(manifest, null, 4) + "\n");
+    if (targets.includes("mojo")) await environment(project);
 }
 
 if (import.meta.main) {

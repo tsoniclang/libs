@@ -66,13 +66,13 @@ function describe(page) {
 function checkManifest() {
     const manifest = JSON.parse(text("tsonic.json"));
     assert.equal(manifest.name, "gpu:");
-    assert.deepEqual(manifest.targets, ["js"]);
+    assert.deepEqual(manifest.targets, ["js", "mojo"]);
     const entries = [...files.keys()].filter(name => name.startsWith("src/") && name.endsWith(".ts"));
     const roots = ["core", "math", "algorithms"];
     same(entries, [...roots, ...manifest.internal].map(name => "src/" + name + ".ts"), "Public and internal modules");
     const pkg = JSON.parse(text("package.json"));
     assert.equal(pkg.name, "@tsonic/gpu");
-    same(pkg.files, ["src", "tsonic.json"], "Installed files");
+    same(pkg.files, ["src", "tsonic.json", "pixi.toml"], "Installed files");
     // globals-js bb6d1ed1ab62a55a49206adb3c63e8127a4526aa, test/contract/mojo.mjs
     const pin = "fb849beaafcec895fd46476e79c68c16db7404cd28e118e7c0e670ea43b5b016";
     assert.equal(createHash("sha256").update(files.get("test/support/mojo.mjs")).digest("hex"), pin);
