@@ -15,7 +15,7 @@ the same manifest's sole target to Mojo. A native implementation and
 its rules belong to a library for one target (FILE02). Both packages
 use the same declarations and private module list. The source roots are `core.ts`,
 `math.ts` and `algorithms.ts`. Every other module is internal. A project that
-uses this package on Mojo needs MAX 26.8 and Mojo 1.3. The compiler has no
+uses this package on Mojo uses max-core 26.8.0 and mojo-compiler 1.3.0. The compiler has no
 package-name test. A JavaScript application needs neither MAX nor a GPU
 driver. Its discovery returns no devices. CPU math and vectors remain
 available. There is no JavaScript execution path for a kernel.
@@ -197,6 +197,11 @@ elements and reaches each barrier uniformly. Transpose exchanges x
 and y. Neither operation requires matrix units.
 
 ## Tests
+
+`test/support/install.mjs` prepares a fresh project root. It copies the npm
+files to node_modules/@tsonic/gpu, and the same sources with the Mojo
+target to .pixi/envs/default/share/tsonic/gpu. Neither copy follows
+subsequent changes in the working tree.
 
 `test/support/run.mjs` builds against the installed package and checks
 status, result and diagnostic. `test/support/structure.mjs` checks file
