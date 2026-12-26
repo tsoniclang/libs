@@ -1,0 +1,46 @@
+# Plain addresses and allocation
+
+[Storage and addresses](https://github.com/tsoniclang/tsonic/blob/main/spec/current/lld/30-memory.md)
+defines the contracts, including the owner's last visible use.
+
+## Files and calls
+
+`src/index.ts` owns Pointer, Allocator, Heap, AllocatedList and AllocatedBox.
+`src/index.rules.json` requires acknowledgement on raw operations, release
+of a heap block and construction with an allocator. The list and box each
+own their allocator. Neither exposes a raw address. The constructor
+acknowledgement covers the allocator's future behavior, including its
+promise to release a valid block without throwing. A list reserves first,
+transfers only initialized values, installs the block and returns the old
+one with its original count. A failed allocation leaves the owner intact.
+
+`src/index.mojo` wraps a native address. The empty `src/__init__.mojo`
+marks a package. `pointer` takes the first address of a mutable view.
+The address may escape, the Tsonic loan ends at the call. The caller
+must keep the source alive and stationary. `offset` counts elements.
+`read` and `write` transfer a complete plain representation. None retains
+the input, synchronizes threads, calls another Tsonic function or checks
+bounds. Under the stated conditions they cannot fail.
+
+The private native operations are as follows.
+
+| Operation | Responsibility |
+| --- | --- |
+| `heapAllocate` | Check the byte size and allocate aligned storage, using a sentinel when no bytes are needed. |
+| `freeBlock` | Return a block to the heap, skipping a sentinel. |
+| `copyPrefix` | Copy initialized elements between nonoverlapping blocks. |
+| `view` | Form a read-only slice of the initialized prefix with the lifetime of the owner's address field. |
+
+The heap is safe to use from any thread. Only the size check can raise a
+recoverable error. Other operations need only the caller's live allocation
+and access rights, including exclusive access on write. No operation
+retains a Tsonic input or calls out. The view borrows from the owner and
+never outlives it. A pointer cannot be sent to another thread.
+
+## Checks
+
+`../memory/test/run.mjs` builds installed clients from `test/cases` and
+`test/refused`. Include checked native runs and refusal at import on
+JavaScript. A client allocator tracks every allocation and release, and
+a bounded arena tests allocation failure during growth. The comparison
+under `test/cost` uses an arena with a direct Mojo implementation.

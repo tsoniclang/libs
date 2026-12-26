@@ -1,0 +1,33 @@
+# Unfilled storage
+
+[Storage and addresses](https://github.com/tsoniclang/tsonic/blob/main/spec/current/lld/30-memory.md)
+defines the two constructors, the element bound and the conditions on use.
+
+## Files and calls
+
+In `src/index.ts`, `unfilled` and `unfilledArray` select storage from the
+element type. The private `listMemory` and `arrayMemory` adapters take a
+count and a representation number. The latter gets the same extent as a
+static argument. Number 1 means bytes, 2 means fixed half precision and
+0 means ordinary elements. The two JavaScript operations in `src/index.mjs`
+make a Uint8Array, a Float16Array or an Array respectively. The Mojo
+operations in `src/index.mojo` use a List with an uninitialized length or
+a fixed Array with its extent in the type. They need no representation
+number. The empty `src/__init__.mojo` marks a package.
+
+`src/index.rules.json` records the public promise to fill before use.
+Each adapter makes fresh storage with no callback, shared variable or
+retained input. Either may run on any thread. The dynamic form checks
+the element count against the representable native byte size and can
+fail. The fixed form needs no dynamic size calculation. Neither operation
+defines a recovery path for exhaustion of the process heap.
+
+## Checks
+
+`test/run.mjs` installs this package and the separate pointers package
+in temporary applications and runs the programs under `test/cases`.
+Programs in `test/refused` must give the stated diagnostics. Use both
+the optimized native build and address checks. The comparison under
+`test/cost` fills unfilled storage and checks the same total on each
+target against a direct loop. Its runner also accepts the arena
+comparison from the pointers package.
