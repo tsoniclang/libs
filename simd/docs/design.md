@@ -1,0 +1,69 @@
+# Processor and device vectors
+
+[Part 29](https://github.com/tsoniclang/tsonic/blob/main/spec/current/lld/29-simd.md)
+defines the shared vector contract. The ordinary package `@tsonic/simd`
+exports `Vector` and `Mask`. The `gpu:core` re-export resolves to these
+same identities. Both packages import `numeric_type` from
+`tsonic_runtime.number` to select a Mojo DType. CPU programs require
+neither a device nor a second Tsonic package.
+
+| Files | Owner | Imports within the package |
+| --- | --- | --- |
+| `index.ts` | Public names | vector |
+| `vector.ts`, `vector.rules.json`, `vector.mojo`, `vector.mjs` | Vector, Mask, lane storage and arithmetic | none |
+
+`src/__init__.mojo` makes this a Mojo package. `tsonic.json` and
+`package.json` list the modules, two targets and shipped files.
+The ordinary library limits apply. Keep every file at most 600 lines,
+functions at most 60 lines, up to five inputs excluding the receiver
+and 20 names per folder after grouping companions.
+
+## Storage and operations
+
+The private `Packed<T, N>` stores a snapshot of N numeric values. The
+count is a static uint32 and the alignment is that of T. In Mojo an
+array of N adjacent elements supports vector operations on blocks whose
+length is a power of two. For an odd tail the scalar operations reach
+only the remaining elements. A comparison produces zero or one in each
+byte of the mask. Any nonzero input byte selects the receiver. Mask
+storage has the same shape as the other byte vectors.
+
+The JavaScript side receives a numeric code for the lane type. Typed
+arrays keep the widths. Use `Math.imul` for 32-bit integer products.
+For bfloat16 the input to a typed array already has its exact value
+and the Tsonic scalar operations perform each rounding. For multiply-add,
+Mojo may fuse the two operations. JavaScript first rounds at the lane
+width for multiplication, then again for addition.
+
+The shared source owns integer division, conversions and reductions.
+Each conversion follows a closed branch for the destination type, then
+`typedLane` returns the converted scalar unchanged. Dot multiplies the
+lanes before adding in increasing order, starting at zero. Min and max
+start at the first value, keeping the earliest equal value and a NaN
+once encountered. Empty input fails at the read of lane zero.
+
+## Access
+
+`load` and `store` check the complete range before entering the two
+native primitives. Reject a start past the end before subtracting.
+The width must fit in the difference. A rejected write leaves every
+element intact. An empty range at the end takes no address.
+`loadAt` and `storeAt` require the caller to prove the range at the
+call, including in test mode. Both pairs address an element relative
+to the start of the slice. The mutable slice changes in place. Storage
+never escapes or crosses a thread boundary. These four host operations
+take no device position. Kernel programs use buffers of vectors.
+
+## Checks
+
+`test/values.ts` checks all twelve kinds, widths across native blocks,
+slice offsets and boundaries, an unchanged output after a failed store,
+wraparound, both mask directions, casts and order of reduction.
+`test/access.ts` checks acknowledgement at the two calls.
+`test/run.mjs` installs an isolated CPU client with either backend.
+`test/cost.ts` computes dot products and multiply-add over slices.
+`test/cost.mjs` and `test/cost.mojo` measure the same operations written
+by hand. Both checked and unchecked pairs warm up before timing. Compare
+results first, then compare medians against the 1.10 limit in part 29.
+The kernel program of the GPU package tests both import paths and uses
+a vector as a buffer element.

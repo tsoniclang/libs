@@ -9,6 +9,7 @@ never owns host storage and never unwinds. This package owns the device
 operations, all feature and launch checks, queue order and resource lifetime.
 The [kernel side](kernel.md) describes the operations of a thread.
 
+The npm dependency `@tsonic/simd` supplies the vector and mask re-exports of `gpu:core`.
 The npm package installs `src`, `tsonic.json` and `pixi.toml`. Both targets
 read the same `gpu:` modules, declaration rules and private module list.
 The Mojo target checks the native dependencies against the project
@@ -28,7 +29,7 @@ device primitive exists.
 
 | Files | Owner | Imports within the package |
 | --- | --- | --- |
-| `core.ts` | gpu:core exports, device discovery, Gpu and Queue | buffer, device, memory, native, schedule, shape, small, transfer, vector |
+| `core.ts` | gpu:core exports, device discovery, Gpu and Queue | buffer, device, memory, native, schedule, shape, small, transfer |
 | `shape.ts`, `shape.rules.json`, `shape.mojo`, `shape.mjs` | Triple, Grid, line, plane, space, native launch shape | none |
 | `memory.ts`, `memory.rules.json`, `memory.mojo`, `memory.mjs` | NativeQueue, NativeBuffer, NativeRoom, Note, typed device views, basic copies and waits | shape |
 | `buffer.ts` | Buffer, Room and their checked host operations | memory, transfer |
@@ -40,7 +41,7 @@ device primitive exists.
 | `algorithms/order.ts` | filter, sort | core, algorithms/linear |
 | `algorithms/matrix.ts` | Grid2, Grid3, multiply, transpose | core, algorithms/linear |
 
-The device page owns the inventories for device, vector and math.
+The device page owns the inventories for device and math.
 `README.md` gives installation and an example. The structure check enforces
 600 lines per source file, 60 lines per function, five inputs and 20 units
 per folder, with a companion set counted once. The six coordinates of the
@@ -318,7 +319,7 @@ targets except those marked `.mojo.ts`. Only Mojo permits dropping an
 owned pending task. Its separate test drops a read and checks that the
 next read completes. A shared client holds the read across a timer and
 then awaits it. Both targets receive the same npm files for each Tsonic
-package in their project. JavaScript runs discovery, numbers, vectors,
+package in their project. The installer also installs `TSONIC_SIMD`, by default the sibling `simd` package. JavaScript runs discovery, numbers, vectors,
 conversions and slices. The remaining
 programs require the device. Mojo runs each plus the standalone programs
 in test/native. The wait case uses the Node timers provider. The scripts
