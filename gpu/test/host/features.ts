@@ -15,13 +15,13 @@ export async function main(): Task<void> {
         }
     });
     const answer = await output.read();
-    if (answer[0] !== (gpu.has("float64") ? 13 : 9)) throw new Error("Feature branch");
+    if (answer[0] !== (gpu.has("float64") ? uint32(13) : uint32(9))) throw new Error("Feature branch");
     if (!gpu.has("bfloat16")) {
         try {
             gpu.each(1, at => at.set(output, uint32(bfloat16(at.index))));
         } catch (error) {
             if (error.message.contains("bfloat16")) return;
-            throw error;
+            throw move(error);
         }
         throw new Error("Missing feature accepted");
     }

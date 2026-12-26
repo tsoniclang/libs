@@ -2,7 +2,7 @@ import { spawnSync } from "node:child_process";
 import { cpSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { isAbsolute, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { install } from "./install.mjs";
+import { install, nativeRecords } from "./install.mjs";
 
 const root = fileURLToPath(new URL("../../", import.meta.url));
 const env = process.env;
@@ -45,36 +45,27 @@ function compiler(target) {
     return file.endsWith(".mjs") ? [process.execPath, file, "build"] : [file, "build"];
 }
 
-function timers(directory, target) {
+async function timers(directory, target) {
     const js = target === "js";
     const path = js ? "TSONIC_NODE_JS" : "TSONIC_NODE_MOJO";
     const source = required(env[path], path);
-    const { name, version } = JSON.parse(readFileSync(join(source, "package.json"), "utf8"));
-    const local = name.split("/").at(-1);
-    const prefix = join(directory, ".pixi/envs/default");
-    const dest = js ? join(directory, "node_modules", name) : join(prefix, "share/tsonic", local);
+    const { name, files } = JSON.parse(readFileSync(join(source, "package.json"), "utf8"));
+    const dest = join(directory, "node_modules", name);
     mkdirSync(dest, { recursive: true });
-    for (const file of ["src", "tsonic.json"]) cpSync(join(source, file), join(dest, file), { recursive: true });
-    if (js) cpSync(join(source, "package.json"), join(dest, "package.json"));
-    else {
-        const marker = join(prefix, "conda-meta", local + "-" + version + "-0.json");
-        writeFileSync(marker, JSON.stringify({ name: local, version, depends: [] }));
-    }
-    return js ? name : local;
+    for (const file of ["package.json", ...files]) cpSync(join(source, file), join(dest, file), { recursive: true });
+    if (!js) await nativeRecords(directory, dest);
+    return name;
 }
 
 async function prepare(directory, name, target) {
     mkdirSync(join(directory, "src"), { recursive: true });
     cpSync(join(root, "test", name + ".ts"), join(directory, "src/main.ts"));
     await install(directory, [target]);
-    const dependencies = [target === "js" ? "@tsonic/gpu" : "gpu"];
-    if (name === "host/waits") dependencies.push(timers(directory, target));
-    if (target === "js") {
-        const packages = Object.fromEntries(dependencies.map(item => [item, "*"]));
-        writeFileSync(join(directory, "package.json"), JSON.stringify({ private: true, type: "module", dependencies: packages }));
-    } else {
-        const packages = dependencies.map(item => item + ' = "*"').join("\n");
-        writeFileSync(join(directory, "pixi.toml"), '[workspace]\nname = "gpu-example"\n\n[dependencies]\n' + packages + "\n");
+    const dependencies = { "@tsonic/gpu": "*" };
+    if (name === "host/waits") dependencies[await timers(directory, target)] = "*";
+    writeFileSync(join(directory, "package.json"), JSON.stringify({ private: true, type: "module", dependencies }));
+    if (target === "mojo") {
+        writeFileSync(join(directory, "pixi.toml"), '[workspace]\nname = "gpu-example"\n\n[dependencies]\n');
     }
     writeFileSync(join(directory, "tsonic.json"), JSON.stringify({ main: "src/main.ts", targets: [target] }));
 }
@@ -106,7 +97,7 @@ function programs(target) {
     const native = target === "native";
     const folders = native ? ["native"] : ["host", "kernel", "algorithms"];
     const ending = native ? ".mojo" : ".ts";
-    return folders.flatMap(folder => readdirSync(join(root, "test", folder)).filter(file => file.endsWith(ending))
+    return folders.flatMap(folder => readdirSync(join(root, "test", folder)).filter(file => file.endsWith(ending) && (target !== "js" || !file.endsWith(".mojo.ts")))
         .map(file => folder + "/" + file.slice(0, -ending.length))).sort();
 }
 
