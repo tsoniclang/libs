@@ -132,3 +132,37 @@ and uses scalar operations for portability. Keep the same checks of the
 results on both targets.
 The kernel program of the GPU package tests both import paths and uses
 a vector as a buffer element.
+
+## Rust floating-point block comparison
+
+Retain the explicit blocks for now. On x86-64 with rustc 1.98.1 at
+optimization level 3, the integer-style array::from_fn implementation
+left a call to try_from_fn per operation at 16 lanes. Multiply-add made
+two calls and copied temporary arrays from the stack. The explicit
+version used packed multiply and add instructions inline. With
+target-cpu=x86-64-v3 the explicit 16-lane float32 version still used
+128-bit registers. The plain version sometimes won at other widths.
+
+Each cell gives the median microseconds for explicit / plain over 11
+alternating samples after warmup. Each sample made 64 passes over a
+list containing 16,384 scalar lanes. Both implementations produced
+identical results for these inputs. These are single-host observations.
+
+| CPU | Type | Lanes | Plus | Times | Multiply-add |
+|---|---|---:|---:|---:|---:|
+| default | f32 | 4 | 160.2 / 140.7 | 158.9 / 155.9 | 192.4 / 561.7 |
+| default | f32 | 8 | 147.5 / 141.2 | 144.7 / 143.0 | 199.4 / 603.3 |
+| default | f32 | 16 | 142.0 / 362.3 | 143.6 / 364.3 | 198.4 / 825.4 |
+| default | f32 | 64 | 156.0 / 151.6 | 160.0 / 151.0 | 228.4 / 198.5 |
+| default | f64 | 4 | 296.4 / 277.0 | 288.7 / 280.4 | 371.2 / 572.2 |
+| default | f64 | 8 | 288.7 / 273.2 | 285.8 / 282.2 | 374.5 / 580.5 |
+| default | f64 | 16 | 293.9 / 597.6 | 292.2 / 594.1 | 366.9 / 1229.5 |
+| default | f64 | 64 | 404.0 / 372.3 | 411.0 / 384.0 | 551.3 / 643.1 |
+| v3 | f32 | 4 | 98.6 / 95.1 | 94.1 / 93.8 | 128.5 / 136.6 |
+| v3 | f32 | 8 | 96.3 / 94.1 | 96.3 / 94.5 | 130.6 / 125.3 |
+| v3 | f32 | 16 | 94.6 / 202.4 | 94.9 / 197.2 | 132.2 / 1128.6 |
+| v3 | f32 | 64 | 95.2 / 94.0 | 95.4 / 94.4 | 136.8 / 127.1 |
+| v3 | f64 | 4 | 205.7 / 201.4 | 206.1 / 208.7 | 385.1 / 313.4 |
+| v3 | f64 | 8 | 292.2 / 231.1 | 280.2 / 219.6 | 352.6 / 314.5 |
+| v3 | f64 | 16 | 275.8 / 1011.4 | 281.9 / 1126.9 | 348.9 / 1514.0 |
+| v3 | f64 | 64 | 273.8 / 230.6 | 214.4 / 211.1 | 281.1 / 305.8 |
