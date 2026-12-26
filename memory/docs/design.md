@@ -43,3 +43,14 @@ The JavaScript limit for both `words` and `zeroed` is 1.5 times the
 handwritten loop. Tsonic wraps each addition to uint32. The handwritten
 loop adds JavaScript numbers. In `zeroed`, Tsonic grows an empty list
 and the handwritten program constructs a sized array.
+
+The Mojo `unfilled` byte list limit is 1.5 times the handwritten time.
+Both programs allocate 4,096 bytes once per iteration, write and sum all
+bytes, release the list and repeat 512 times. Neither grows or copies it.
+At `-O3` the two inner loops use the same instructions apart from register
+choices. On a Ryzen 9 5900X the timing followed the placement of those
+loops. Linking the same two object files a second time with a 16-byte
+offset changed the Tsonic to handwritten ratio from 1.361 to 0.701.
+Comparing loops at equal offsets modulo 32 gave 1.007 at offset 0 and
+0.947 at offset 16. The ordinary test uses the unmodified binaries and
+checks every result. Other Mojo memory pairs retain the 1.1 limit.

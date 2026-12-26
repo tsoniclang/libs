@@ -295,7 +295,7 @@ The Mojo `parseClass` limit is 1.5. It includes the same full validation
 and diagnostic positions when the handwritten json-c call reads only the
 two expected fields. These limits leave all result checks in force.
 
-## Measurements on 2026-12-26
+## Measurements
 
 The input was a 50,000,001-byte array of two million identical
 `{"id":1234,"name":"abc"}` records. The typed calls read and wrote an
