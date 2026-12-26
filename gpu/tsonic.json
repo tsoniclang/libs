@@ -1,5 +1,5 @@
 {
     "name": "gpu:",
-    "targets": ["js", "mojo"],
+    "targets": ["js"],
     "internal": ["buffer", "device", "memory", "native", "shape"]
 }

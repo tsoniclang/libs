@@ -1,6 +1,7 @@
 from tsonic_runtime.loop import Loop
 from tsonic_runtime.task import Pending, Work
 from max.gpu.host import DeviceContext, DeviceBuffer, HostBuffer, DeviceEvent
+from max.gpu.host.device_attribute import DeviceAttribute
 from std.memory import ArcPointer, unsafe_memcpy
 from std.sys import size_of, align_of
 from std.atomic import Atomic
@@ -50,6 +51,34 @@ struct NativeQueue(ImplicitlyCopyable, Identifiable):
     def __is__(self, other: Self) -> Bool:
         return self.state is other.state
 
+    def has(self, name: String) raises -> Bool:
+        var ctx = self.ctx()
+        var api = ctx.api()
+        var cuda = api == "cuda"
+        var hip = api == "hip"
+        var metal = api == "metal"
+        if name == "native:nvidia":
+            return cuda
+        if name == "native:amd":
+            return hip
+        if name == "native:apple":
+            return metal
+        if name == "bfloat16":
+            if cuda:
+                return ctx.device().get_attribute(DeviceAttribute.COMPUTE_CAPABILITY_MAJOR) >= 8
+            return hip and ctx.device().get_arch().startswith("gfx9")
+        if name == "int64" or name == "float16" or name == "waves":
+            return cuda or hip or metal
+        if name == "float64" or name == "atomic64" or name == "atomicFloat" or name == "print":
+            return cuda or hip
+        if name == "reach":
+            for i in range(DeviceContext.number_of_devices()):
+                if i != Int(ctx.device().id):
+                    var peer = DeviceContext(i)
+                    if ctx.device().can_access_peer(peer.device()):
+                        return True
+        return False
+
     def note(self) -> Note:
         return Note(self.state[].slot.unsafe_ptr().unsafe_origin_cast[MutUntrackedOrigin]())
 
@@ -64,13 +93,17 @@ struct Allocation(ImplicitlyCopyable):
 
 
 def size[T: Movable & Deinitable](count: UInt32) raises -> Int:
-    if count != 0 and Int(count) > Int.max // size_of[T]():
-        raise Error("GPU allocation exceeds the address space")
-    return Int(count) * size_of[T]()
+    comptime if size_of[T]() == 0:
+        return 0
+    else:
+        if Int(count) > Int.max // size_of[T]():
+            raise Error("GPU allocation exceeds the address space")
+        return Int(count) * size_of[T]()
 
 
 @fieldwise_init
 struct NativeBuffer[T: Movable & Deinitable](ImplicitlyCopyable, Identifiable):
+    comptime DeviceType = View[Self.T]
     var allocation: ArcPointer[Allocation]
     var start: UInt32
     var count: UInt32
@@ -90,6 +123,7 @@ struct NativeBuffer[T: Movable & Deinitable](ImplicitlyCopyable, Identifiable):
 
 @fieldwise_init
 struct NativeRoom[T: Movable & Deinitable](ImplicitlyCopyable, TrivialRegisterPassable):
+    comptime DeviceType = Room[Self.T]
     var count: UInt32
 
 
@@ -108,6 +142,10 @@ def part[T: Movable & Deinitable, //](value: NativeBuffer[T], start: UInt32, cou
     if start > value.count or count > value.count - start:
         raise Error("GPU part exceeds the buffer")
     return NativeBuffer[T](value.allocation, value.start + start, count)
+
+
+def countOf[T: Movable & Deinitable, //](buffer: NativeBuffer[T]) -> UInt32:
+    return buffer.count
 
 
 def firstQueue() raises -> Optional[NativeQueue]:

@@ -37,6 +37,13 @@ struct Launch(Movable):
         self._uses = []
         self._shared = 0
 
+    def has(self, feature: String) raises -> Bool:
+        return self.queue.has(feature)
+
+    def require(self, feature: String) raises:
+        if not self.has(feature):
+            raise Error(String("GPU feature is unavailable: ", feature))
+
     def place(self, id: UInt32, text: String) raises:
         self.queue.state[].places[id] = text
 
@@ -54,6 +61,8 @@ struct Launch(Movable):
 
     def encode[T: Movable & Deinitable, //](mut self, value: NativeRoom[T], mode: UInt8) raises -> Room[T]:
         comptime alignment = align_of[T]()
+        comptime if alignment > 16:
+            raise Error("GPU room alignment exceeds 16 bytes")
         var offset = (self._shared + alignment - 1) // alignment * alignment
         var amount = size[T](value.count)
         if amount > self.queue.ctx().device().max_shared_memory_per_block() - offset:

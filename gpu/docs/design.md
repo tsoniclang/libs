@@ -10,7 +10,10 @@ operations, all feature and launch checks, queue order and resource lifetime.
 The [kernel side](kernel.md) describes the operations of a thread.
 
 `package.json` and `recipe.yaml` install `src` and `tsonic.json`. That manifest
-names `gpu:` for targets `js` and `mojo`. The source roots are `core.ts`,
+names `gpu:`. npm receives the JavaScript target. The Pixi recipe sets
+the same manifest's sole target to Mojo. A native implementation and
+its rules belong to a library for one target (FILE02). Both packages
+use the same declarations and private module list. The source roots are `core.ts`,
 `math.ts` and `algorithms.ts`. Every other module is internal. A project that
 uses this package on Mojo needs MAX 26.8 and Mojo 1.3. The compiler has no
 package-name test. A JavaScript application needs neither MAX nor a GPU
@@ -73,12 +76,17 @@ a concrete value conforming to `Kernel(Movable)` with
 `submit(self, mut plan: Launch) raises`. No function object is copied to
 the card. At submission, generated code gives the plan each requirement,
 each source place, and each native capture through `encode(value, mode)`
-in capture order. Only the package maps a host handle to a typed view or
+in capture order. The encoded native type exposes `DeviceType`,
+`View[T]` for a buffer and `Room[T]` for a dynamic room.
+`Launch.has(name)` queries the selected queue. `Launch.require(name)`
+reports the missing feature before enqueue. Only the package maps a host handle to a typed view or
 shared-memory offset. Values are copied then. Modes distinguish a read
 view from a write and unrestricted cell access. Reject an overlapping
 read-only and writable range in the same allocation even through aliases.
 Two disjoint subranges are independent. Reject foreign device memory.
 Dynamic room sizes contribute their aligned byte ranges to this launch.
+The shared base has alignment 16. Reject an element needing more.
+Zero-sized elements use zero bytes, including when the count is positive.
 
 The closure constructs At from the plan's native grid and note and uses
 the encoded captures. `Launch.enqueue` passes that concrete closure to
@@ -88,7 +96,7 @@ without waiting for execution. No host closure reference survives enqueue.
 ## Memory, ordering and errors
 
 A buffer of Plain T owns aligned device storage in the target layout.
-Allocation checks the byte count before multiplying. Count, part start
+Allocation checks the byte count before multiplying. The public count comes from the native view alone. Count, part start
 and part length are uint32 elements. Check `start <= size` and
 `length <= size - start` before offsetting. A zero-length part at the
 end is valid. Every copy of a Buffer and every part keeps its allocation

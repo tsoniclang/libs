@@ -21,7 +21,7 @@ export class Gpu implements ImplicitlyCopyable {
     }
 
     buffer<T extends Plain>(values: Slice<T>): Buffer<T> {
-        return new Buffer<T>(upload<T>(this.native, values), values.length);
+        return new Buffer<T>(upload<T>(this.native, values));
     }
 
     each(count: uint32, kernel: (at: At) => void): void {
