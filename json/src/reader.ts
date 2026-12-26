@@ -1,4 +1,4 @@
-import { unit, part, plainEnd } from "./units";
+import { unitCount, unit, part, plainEnd } from "./units";
 import { depthMessage, field, maxDepth } from "./path";
 
 export const nullKind: uint32 = 0;
@@ -20,16 +20,32 @@ export class Document {
     names: Map<string, uint32>[];
     texts: string[];
 
-    constructor() {
-        this.kinds = [0];
-        this.data = [0];
-        this.positions = [0];
-        this.parents = [0];
-        this.labels = [0];
-        this.after = [0];
-        this.sizes = [0];
+    constructor(length: uint32) {
+        this.kinds = [];
+        this.data = [];
+        this.positions = [];
+        this.parents = [];
+        this.labels = [];
+        this.after = [];
+        this.sizes = [];
         this.texts = [];
         this.names = [];
+        const estimate: uint32 = length / 10 + 2;
+        const capacity: uint32 = estimate > 1024 ? 1024 : estimate;
+        this.kinds.reserve(capacity);
+        this.kinds.add(0);
+        this.data.reserve(capacity);
+        this.data.add(0);
+        this.positions.reserve(capacity);
+        this.positions.add(0);
+        this.parents.reserve(capacity);
+        this.parents.add(0);
+        this.labels.reserve(capacity);
+        this.labels.add(0);
+        this.after.reserve(capacity);
+        this.after.add(0);
+        this.sizes.reserve(capacity);
+        this.sizes.add(0);
     }
 
     append(this: mut<Document>, kind: uint32, data: uint32, position: uint32, parent: uint32, label: uint32): void {
@@ -49,8 +65,8 @@ export class Document {
         return n;
     }
 
-    key(i: uint32): string { return this.texts[this.labels[i]]; }
-    text(i: uint32): string { return this.texts[this.data[i]]; }
+    key(i: uint32): borrow<string, this> { return this.texts[this.labels[i]]; }
+    text(i: uint32): borrow<string, this> { return this.texts[this.data[i]]; }
 
     find(i: uint32, key: string, next: uint32): uint32 {
         if (next !== 0 && next < this.after[i] && this.key(next) === key) return next;
@@ -132,7 +148,7 @@ class Scanner {
         this.current = unsafe(() => unit(s, 0));
         this.offset = 0;
         this.depth = 0;
-        this.doc = new Document();
+        this.doc = new Document(unitCount(s));
         this.parent = 0;
         this.key = "";
         this.hasKey = false;
@@ -213,7 +229,10 @@ class Scanner {
             this.current = unsafe(() => unit(this.source, end));
             const c = this.current;
             if (c === 34 || c === 92) {
-                if (end !== start) value += unsafe(() => part(this.source, start, end));
+                if (end !== start) {
+                    if (value === "") value = unsafe(() => part(this.source, start, end));
+                    else value += unsafe(() => part(this.source, start, end));
+                }
                 this.take();
                 if (c === 34) return value;
                 const ch = string.fromCode(this.escape());

@@ -29,7 +29,6 @@ function kind(name: string, mode: string): string {
 // A scalar that cannot fail needs neither a path entry nor a recursive writer.
 function simple(name: string, value: string): string {
     if (name === "null") return '"null"';
-    if (name === "string") return "w.quoted(" + value + ")";
     if (name === "boolean") return value + '?"true":"false"';
     if (name === "int8" || name === "uint8" || name === "int16" || name === "uint16"
         || name === "int32" || name === "uint32" || name === "int64" || name === "uint64") {
@@ -45,8 +44,9 @@ function leaf(type: TypeAst, value: string): string {
 
 function scalar(name: string, mode: string): string {
     const word = name === "string" || name === "boolean" || name === "null";
+    if (name === "string" && mode === "write") return "w.quoted(x);";
     const text = simple(name, "x");
-    if (text === "" && name !== "float32" && name !== "float64") {
+    if (text === "" && name !== "string" && name !== "float32" && name !== "float64") {
         throw new Error("The compiler supplied an unknown BasicType name for JSON: " + name);
     }
     if (mode === "write") return text === "" ? 'w.number(`${x}`);' : "w.put(" + text + ");";
@@ -81,7 +81,8 @@ function sequence(t: ListType | ArrayType, mode: string, refs: mut<TypeReference
     if (is<ListType>(t)) return body + `let a:${element}[]=[];a.reserve(d.sizes[i]);while(p<d.after[i]){a.add(decode<${element}>(d,p));p=d.after[p];}return move(a);`;
     let values: string[] = [];
     for (let k: uint32 = 0; k < t.length; k += 1) {
-        body += `const v${k}=decode<${element}>(d,p);p=d.after[p];`;
+        if (k !== 0) body += "p=d.after[p];";
+        body += `const v${k}=decode<${element}>(d,p);`;
         values.add(`move(v${k})`);
     }
     return body + "return [" + values.join(",") + "];";
@@ -141,9 +142,11 @@ function object(t: RecordType | ClassType, mode: string, refs: mut<TypeReference
         const key = quote(f.name);
         if (mode === "write") {
             const first = refs.count === 1 ? "true" : "false";
-            const text = leaf(ast(f.type), "x." + f.name);
+            const type = ast(f.type);
+            const text = leaf(type, "x." + f.name);
             const label = quote(key + ":");
-            if (text !== "") body += `w.leaf(${label},${first},${text});`;
+            if (is<BasicType>(type) && type.name === "string") body += `w.label(${label},${first});w.quoted(x.${f.name});`;
+            else if (text !== "") body += `w.leaf(${label},${first},${text});`;
             else body += `w.key(${key},${label},${first});emit<${a}>(w,x.${f.name});`;
         } else if (mode === "match") {
             body += `const p${a}=d.find(i,${key},${next});if(p${a}!==0)known+=1;` + matchChild(a, "p" + a);

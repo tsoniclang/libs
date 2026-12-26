@@ -23,7 +23,7 @@ environment. Check the README example against that archive on all targets.
 | src/index.ts | The public functions below |
 | src/reader.ts | Syntax, compact rows, lookup, positions and input paths |
 | src/units.ts | Private text access at scalar boundaries |
-| src/units.cs | Read UTF-16 and slice a .NET string |
+| src/units.cs | Borrow UTF-16 and copy the requested slice |
 | src/units.mjs | Read UTF-16 and slice the original string |
 | src/units.mojo | Read UTF-8 and slice the original string |
 | src/units.rules.json | Text access and boundary conditions |
@@ -55,12 +55,13 @@ and their companions.
 
 | Module folder | Owns | May import | Public files | Part | Tests |
 | --- | --- | --- | --- | --- | --- |
-| `src` | Typed JSON input and output | — | `index.ts` | Typed functions, reading and writing, unions and failures | `test/cases`, `test/cost`, `test/refused` |
+| `src` | Typed JSON input and output | — | `index.ts` | Typed functions, reading and writing, unions and failures | `test/cases`, `test/cost`, `test/native`, `test/refused` |
 
 | Test folder | Files |
 | --- | --- |
 | `test/cases` | `test/cases/basic.ts`, `test/cases/classes.ts`, `test/cases/cursor.ts`, `test/cases/collections.ts`, `test/cases/construct.ts`, `test/cases/depth.ts`, `test/cases/errors.ts`, `test/cases/nested-unions.ts`, `test/cases/numbers.ts`, `test/cases/objects.ts`, `test/cases/optional.ts`, `test/cases/paths.ts`, `test/cases/syntax.ts`, `test/cases/unions.ts` |
-| `test/cost` | `test/cost/json.ts`, `test/cost/json.mjs`, `test/cost/json.mojo` |
+| `test/cost` | `test/cost/json.ts`, `test/cost/json.mjs`, `test/cost/json.mojo`, `test/cost/json.cs` |
+| `test/native` | `test/native/Probe.cs` |
 | `test/refused` | `test/refused/finish.ts`, `test/refused/finish.txt`, `test/refused/hidden.ts`, `test/refused/hidden.txt`, `test/refused/incomplete.ts`, `test/refused/incomplete.txt`, `test/refused/internal.ts`, `test/refused/internal.txt`, `test/refused/private.ts`, `test/refused/private.txt`, `test/refused/set.ts`, `test/refused/set.txt` |
 
 A file has at most 600 lines, preferably 500. A folder has at most 20
@@ -121,6 +122,24 @@ with numeric columns for kind, payload, parent, label, UTF-16 position,
 size and end. Use a row number for each value. There is no object per
 row and no separate stack of paths. The parallel lists grow by row count,
 so the number of columns places no additional limit on the input.
+At the start reserve each numeric column once. Estimate one token per ten
+native text units, plus two slots for the sentinel and root. Cap the hint
+at 1,024 rows (28 KiB across the seven uint32 columns). This bounds the
+space reserved for a long string with no structure. Denser documents
+grow normally. The private `unitCount` function reads the native length
+without scanning the source.
+
+The reader validates every token and stores rows before calling constructors.
+A general reader that builds and traverses rows does more work than
+a typed reader such as serde decoding directly into a struct. Compare
+the same inputs and checks, allowing for this extra work.
+
+The scanner owns one source string. Lend it to the native reads. Store
+the first plain run directly, without concatenating an empty prefix.
+Document.key and Document.text lend the stored string from the document.
+The caller takes its own value when the result outlives the document.
+For plain ASCII output append the opening quote, value and closing quote
+directly to the writer. Use the shared escaping rules for other strings.
 When converting a record or class, first compare the expected name at
 the next child. On a mismatch search the object in the usual way. An
 omitted nullable field does not consume the next child.
@@ -138,7 +157,7 @@ string can outlive the call. `plainEnd(text, from)` advances over ASCII
 other than controls below 32, a quote or a backslash. It stops at the
 first other unit or the end, so both cursor counts increase by the same
 amount. The writer uses the same operation to check ordinary ASCII
-strings. All three operations use scalar boundaries of the
+strings. The three operations that take offsets use scalar boundaries of the
 same immutable string, run on any thread, have no callbacks and cannot
 fail under those conditions. None of these operations parses a value. The
 native reads make parsing a runtime operation. Type-directed generation
@@ -334,7 +353,9 @@ character has a high and low surrogate and advances by two.
 An unpaired surrogate advances by one. The private
 unit function returns 134 there, 129 for other non-ASCII characters and
 128 at the end. The plain run stops at control characters, quotes,
-backslashes and non-ASCII text. Slicing uses the original string.
+backslashes and non-ASCII text. All four native reads borrow the source as a read-only span of UTF-16
+units for the duration of the call. Only part materializes its result.
+No operation keeps the source span after returning.
 The probe in test/native/Probe.cs compares a 65,536-character run with
 a direct scan over a read-only span.
 

@@ -1,5 +1,5 @@
 import { depthMessage, field, maxDepth, quote } from "./path";
-import { unit, plainEnd } from "./units";
+import { unitCount, plainEnd } from "./units";
 
 export class Writer {
     out: string;
@@ -30,10 +30,13 @@ export class Writer {
         this.put(opening);
     }
 
-    quoted(s: string): string {
+    quoted(this: mut<Writer>, s: string): void {
         const end = unsafe(() => plainEnd(s, 0));
-        if (unsafe(() => unit(s, end)) === 128) return '"' + s + '"';
-        return quote(s);
+        if (end === unitCount(s)) {
+            this.out += '"';
+            this.out += s;
+            this.out += '"';
+        } else this.out += quote(s);
     }
 
     put(this: mut<Writer>, s: string): void { this.out += s; }
@@ -69,7 +72,7 @@ export class Writer {
         }
     }
 
-    private label(this: mut<Writer>, label: string, first: boolean): void {
+    label(this: mut<Writer>, label: string, first: boolean): void {
         if (!first) this.put(",");
         this.line();
         this.put(label);
